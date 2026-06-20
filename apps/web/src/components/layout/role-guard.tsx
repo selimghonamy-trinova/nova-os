@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth, type UserRole } from "@/lib/hooks/use-auth";
+
+type AccessLevel = "r" | "rw";
+
+// Define what each role can access
+const rolePermissions: Record<UserRole, Record<string, AccessLevel>> = {
+  owner: {
+    orders: "rw",
+    inventory: "rw",
+    shipping: "rw",
+    analytics: "rw",
+    finance: "rw",
+    settings: "rw",
+  },
+  operations: {
+    orders: "rw",
+    inventory: "rw",
+    shipping: "rw",
+  },
+  finance: {
+    orders: "r",
+    shipping: "r",
+    analytics: "r",
+    finance: "rw",
+  },
+  viewer: {
+    orders: "r",
+    inventory: "r",
+    shipping: "r",
+    analytics: "r",
+    finance: "r",
+  },
+};
+
+// Default landing page per role
+const defaultPage: Record<UserRole, string> = {
+  owner: "/orders",
+  operations: "/orders",
+  finance: "/finance",
+  viewer: "/orders",
+};
+
+export function hasAccess(
+  role: UserRole,
+  resource: string,
+  requiredAccess: AccessLevel = "r"
+): boolean {
+  const perms = rolePermissions[role];
+  const perm = perms[resource];
+  if (!perm) return false;
+  if (requiredAccess === "rw") return perm === "rw";
+  return true;
+}
+
+interface RoleGuardProps {
+  resource: string;
+  access?: AccessLevel;
+  children: React.ReactNode;
+}
+
+export function RoleGuard({
+  resource,
+  access = "r",
+  children,
+}: RoleGuardProps) {
+  const { user } = useAuth();
+  const router = useRouter();
+  const allowed = hasAccess(user.role, resource, access);
+
+  useEffect(() => {
+    if (!allowed) {
+      router.replace(defaultPage[user.role]);
+    }
+  }, [allowed, user.role, router]);
+
+  if (!allowed) {
+    return null;
+  }
+
+  return <>{children}</>;
+}
