@@ -11,6 +11,8 @@ import {
   MoreHorizontal,
   DollarSign,
   Settings,
+  Users,
+  RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -38,6 +40,8 @@ const mainTabs: TabItem[] = [
 ];
 
 const moreTabs: TabItem[] = [
+  { label: "Customers", href: "/customers", icon: Users, resource: "customers" },
+  { label: "Returns", href: "/returns", icon: RotateCcw, resource: "returns" },
   { label: "Finance", href: "/finance", icon: DollarSign, resource: "finance" },
   { label: "Settings", href: "/settings", icon: Settings, resource: "settings" },
 ];

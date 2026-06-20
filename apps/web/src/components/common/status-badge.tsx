@@ -44,6 +44,14 @@ const statusMap: Record<string, StatusType> = {
   processing: "info",
   on_hold: "warning",
 
+  // Return statuses
+  requested: "warning",
+  received: "info",
+  inspected: "info",
+  approved: "success",
+  rejected: "error",
+  exchanged: "success",
+
   // Generic
   active: "success",
   inactive: "default",

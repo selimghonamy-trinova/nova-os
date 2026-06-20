@@ -15,6 +15,8 @@ import {
   Sun,
   Moon,
   LogOut,
+  Users,
+  RotateCcw,
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
@@ -50,6 +52,8 @@ const navGroups: NavGroup[] = [
       { label: "Orders", href: "/orders", icon: ShoppingCart, resource: "orders" },
       { label: "Inventory", href: "/inventory", icon: Package, resource: "inventory" },
       { label: "Shipping", href: "/shipping", icon: Truck, resource: "shipping" },
+      { label: "Customers", href: "/customers", icon: Users, resource: "customers" },
+      { label: "Returns", href: "/returns", icon: RotateCcw, resource: "returns" },
     ],
   },
   {
