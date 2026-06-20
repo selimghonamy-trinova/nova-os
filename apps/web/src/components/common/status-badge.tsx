@@ -20,6 +20,7 @@ const statusMap: Record<string, StatusType> = {
   // Shipment status
   delivered: "success",
   in_transit: "info",
+  picked_up: "info",
   out_for_delivery: "info",
   shipped: "info",
   returned: "error",

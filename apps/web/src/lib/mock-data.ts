@@ -829,3 +829,103 @@ export const mockProducts: MockProduct[] = [
     ],
   },
 ];
+
+// ===========================================================================
+// Shipments mock data
+// ===========================================================================
+
+export interface MockShipment {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  trackingNumber: string;
+  status: "pending" | "picked_up" | "in_transit" | "delivered" | "returned";
+  codAmount: string;
+  codCollected: string;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  createdAt: string;
+}
+
+export const mockShipments: MockShipment[] = [
+  { id: "shp_001", orderId: "ord_001", orderNumber: "1001", trackingNumber: "BOSTA-20260618-001", status: "delivered", codAmount: "0.00", codCollected: "0.00", shippedAt: "2026-06-18T08:00:00Z", deliveredAt: "2026-06-19T14:30:00Z", createdAt: "2026-06-17T16:00:00Z" },
+  { id: "shp_002", orderId: "ord_002", orderNumber: "1002", trackingNumber: "BOSTA-20260619-002", status: "pending", codAmount: "780.00", codCollected: "0.00", shippedAt: null, deliveredAt: null, createdAt: "2026-06-19T15:00:00Z" },
+  { id: "shp_003", orderId: "ord_003", orderNumber: "1003", trackingNumber: "BOSTA-20260618-003", status: "pending", codAmount: "1920.00", codCollected: "0.00", shippedAt: null, deliveredAt: null, createdAt: "2026-06-18T12:00:00Z" },
+  { id: "shp_004", orderId: "ord_004", orderNumber: "1004", trackingNumber: "BOSTA-20260617-004", status: "in_transit", codAmount: "650.00", codCollected: "0.00", shippedAt: "2026-06-17T10:00:00Z", deliveredAt: null, createdAt: "2026-06-17T09:00:00Z" },
+  { id: "shp_005", orderId: "ord_005", orderNumber: "1005", trackingNumber: "BOSTA-20260616-005", status: "delivered", codAmount: "0.00", codCollected: "0.00", shippedAt: "2026-06-16T09:30:00Z", deliveredAt: "2026-06-18T11:00:00Z", createdAt: "2026-06-16T08:30:00Z" },
+  { id: "shp_006", orderId: "ord_007", orderNumber: "1007", trackingNumber: "BOSTA-20260614-006", status: "picked_up", codAmount: "1680.00", codCollected: "0.00", shippedAt: "2026-06-14T14:00:00Z", deliveredAt: null, createdAt: "2026-06-14T11:00:00Z" },
+  { id: "shp_007", orderId: "ord_008", orderNumber: "1008", trackingNumber: "BOSTA-20260613-007", status: "delivered", codAmount: "350.00", codCollected: "350.00", shippedAt: "2026-06-13T10:00:00Z", deliveredAt: "2026-06-15T13:00:00Z", createdAt: "2026-06-13T09:00:00Z" },
+  { id: "shp_008", orderId: "ord_009", orderNumber: "1009", trackingNumber: "BOSTA-20260612-008", status: "delivered", codAmount: "1150.00", codCollected: "1150.00", shippedAt: "2026-06-12T11:00:00Z", deliveredAt: "2026-06-14T16:00:00Z", createdAt: "2026-06-12T10:00:00Z" },
+  { id: "shp_009", orderId: "ord_010", orderNumber: "1010", trackingNumber: "BOSTA-20260611-009", status: "delivered", codAmount: "900.00", codCollected: "650.00", shippedAt: "2026-06-11T08:30:00Z", deliveredAt: "2026-06-13T12:00:00Z", createdAt: "2026-06-11T08:00:00Z" },
+  { id: "shp_010", orderId: "ord_011", orderNumber: "1011", trackingNumber: "BOSTA-20260610-010", status: "delivered", codAmount: "1350.00", codCollected: "1350.00", shippedAt: "2026-06-10T09:00:00Z", deliveredAt: "2026-06-12T15:00:00Z", createdAt: "2026-06-10T08:00:00Z" },
+  { id: "shp_011", orderId: "ord_012", orderNumber: "1012", trackingNumber: "BOSTA-20260609-011", status: "pending", codAmount: "600.00", codCollected: "0.00", shippedAt: null, deliveredAt: null, createdAt: "2026-06-09T08:30:00Z" },
+  { id: "shp_012", orderId: "ord_013", orderNumber: "1013", trackingNumber: "BOSTA-20260608-012", status: "in_transit", codAmount: "1550.00", codCollected: "0.00", shippedAt: "2026-06-08T14:00:00Z", deliveredAt: null, createdAt: "2026-06-08T12:00:00Z" },
+  { id: "shp_013", orderId: "ord_015", orderNumber: "1015", trackingNumber: "BOSTA-20260606-013", status: "delivered", codAmount: "0.00", codCollected: "0.00", shippedAt: "2026-06-06T11:00:00Z", deliveredAt: "2026-06-09T10:00:00Z", createdAt: "2026-06-06T10:00:00Z" },
+  { id: "shp_014", orderId: "ord_016", orderNumber: "1016", trackingNumber: "BOSTA-20260605-014", status: "returned", codAmount: "750.00", codCollected: "0.00", shippedAt: "2026-06-05T10:00:00Z", deliveredAt: null, createdAt: "2026-06-05T09:00:00Z" },
+  { id: "shp_015", orderId: "ord_017", orderNumber: "1017", trackingNumber: "BOSTA-20260604-015", status: "delivered", codAmount: "480.00", codCollected: "480.00", shippedAt: "2026-06-04T08:00:00Z", deliveredAt: "2026-06-07T11:30:00Z", createdAt: "2026-06-04T07:30:00Z" },
+  { id: "shp_016", orderId: "ord_018", orderNumber: "1018", trackingNumber: "BOSTA-20260603-016", status: "picked_up", codAmount: "1200.00", codCollected: "0.00", shippedAt: "2026-06-03T15:00:00Z", deliveredAt: null, createdAt: "2026-06-03T14:00:00Z" },
+  { id: "shp_017", orderId: "ord_002", orderNumber: "1002", trackingNumber: "BOSTA-20260620-017", status: "pending", codAmount: "0.00", codCollected: "0.00", shippedAt: null, deliveredAt: null, createdAt: "2026-06-20T10:00:00Z" },
+  { id: "shp_018", orderId: "ord_003", orderNumber: "1003", trackingNumber: "BOSTA-20260620-018", status: "in_transit", codAmount: "1920.00", codCollected: "960.00", shippedAt: "2026-06-19T08:00:00Z", deliveredAt: null, createdAt: "2026-06-18T16:00:00Z" },
+];
+
+// ===========================================================================
+// Expenses mock data
+// ===========================================================================
+
+export interface MockExpense {
+  id: string;
+  category: "photo_shoot" | "content_creation" | "pr_influencer" | "subscription" | "packaging_bulk" | "other";
+  description: string;
+  amount: string;
+  date: string;
+  isRecurring: boolean;
+  recurringInterval: string | null;
+}
+
+export const mockExpenses: MockExpense[] = [
+  { id: "exp_001", category: "photo_shoot", description: "June Product Photoshoot - Summer Collection", amount: "3500.00", date: "2026-06-02", isRecurring: false, recurringInterval: null },
+  { id: "exp_002", category: "subscription", description: "Shopify Monthly Plan", amount: "1200.00", date: "2026-06-01", isRecurring: true, recurringInterval: "monthly" },
+  { id: "exp_003", category: "content_creation", description: "Instagram Reel Production (3 reels)", amount: "2000.00", date: "2026-06-05", isRecurring: false, recurringInterval: null },
+  { id: "exp_004", category: "pr_influencer", description: "Micro-Influencer Collaboration - @fashionista_cairo", amount: "1500.00", date: "2026-06-08", isRecurring: false, recurringInterval: null },
+  { id: "exp_005", category: "subscription", description: "Canva Pro Annual (monthly share)", amount: "150.00", date: "2026-06-01", isRecurring: true, recurringInterval: "monthly" },
+  { id: "exp_006", category: "packaging_bulk", description: "Branded Tissue Paper & Stickers (5000 pcs)", amount: "1800.00", date: "2026-06-10", isRecurring: false, recurringInterval: null },
+  { id: "exp_007", category: "subscription", description: "Bosta Shipping Integration Fee", amount: "250.00", date: "2026-06-01", isRecurring: true, recurringInterval: "monthly" },
+  { id: "exp_008", category: "other", description: "Return Shipping Costs (June batch)", amount: "450.00", date: "2026-06-15", isRecurring: false, recurringInterval: null },
+  { id: "exp_009", category: "content_creation", description: "Product Copywriting - New Arrivals", amount: "800.00", date: "2026-06-12", isRecurring: false, recurringInterval: null },
+  { id: "exp_010", category: "photo_shoot", description: "Lifestyle Shoot - Outdoor Location", amount: "2500.00", date: "2026-06-18", isRecurring: false, recurringInterval: null },
+  { id: "exp_011", category: "subscription", description: "Google Workspace Business", amount: "450.00", date: "2026-06-01", isRecurring: true, recurringInterval: "monthly" },
+  { id: "exp_012", category: "packaging_bulk", description: "Custom Mailer Boxes (1000 pcs)", amount: "3200.00", date: "2026-05-28", isRecurring: false, recurringInterval: null },
+];
+
+// ===========================================================================
+// Employees / Salaries mock data
+// ===========================================================================
+
+export interface MockEmployee {
+  id: string;
+  name: string;
+  title: string;
+  baseSalary: string;
+  payDay: number;
+  allowances: string;
+  commissionType: string | null;
+  commissionValue: string | null;
+  isActive: boolean;
+}
+
+export const mockEmployees: MockEmployee[] = [
+  { id: "emp_001", name: "Mohamed Ali", title: "Warehouse Manager", baseSalary: "8000.00", payDay: 25, allowances: "1500.00", commissionType: null, commissionValue: null, isActive: true },
+  { id: "emp_002", name: "Nour Hassan", title: "Social Media Manager", baseSalary: "6000.00", payDay: 25, allowances: "500.00", commissionType: "percentage", commissionValue: "2", isActive: true },
+  { id: "emp_003", name: "Youssef Karim", title: "Customer Service Lead", baseSalary: "5500.00", payDay: 25, allowances: "500.00", commissionType: "fixed", commissionValue: "15", isActive: true },
+  { id: "emp_004", name: "Salma Tarek", title: "Content Creator", baseSalary: "5000.00", payDay: 25, allowances: "500.00", commissionType: null, commissionValue: null, isActive: true },
+  { id: "emp_005", name: "Amir Fawzy", title: "Part-time Packer", baseSalary: "3000.00", payDay: 25, allowances: "0.00", commissionType: null, commissionValue: null, isActive: false },
+];
+
+// ===========================================================================
+// Net Profit trend (daily for 7 days)
+// ===========================================================================
+
+export const netProfitTrendData = days7.map((d, i) => ({
+  date: d.label,
+  profit: [850, -200, 1200, 580, -350, 900, -430][i],
+}));
