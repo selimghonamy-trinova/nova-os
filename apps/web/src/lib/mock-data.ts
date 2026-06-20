@@ -2722,3 +2722,45 @@ export const mockReturns: MockReturn[] = [
     images: [],
   },
 ];
+
+// ===========================================================================
+// Home Dashboard mock data
+// ===========================================================================
+
+export const homeDashboardData = {
+  todayKpis: [
+    { title: "Today's Revenue", value: "EGP 18,450", change: 12.0, trend: "up" as const },
+    { title: "Today's Orders", value: "42", change: 8.0, trend: "up" as const },
+    { title: "Pending Shipments", value: "15", change: -5.0, trend: "down" as const },
+    { title: "COD to Collect", value: "EGP 12,800", change: 3.2, trend: "up" as const },
+  ],
+  monthKpis: [
+    { title: "Monthly Revenue", value: "EGP 127,450", change: 12.3, trend: "up" as const },
+    { title: "Monthly Orders", value: "1,247", change: 8.7, trend: "up" as const },
+    { title: "Net Profit", value: "EGP 34,200 (26.8%)", change: 15.1, trend: "up" as const },
+    { title: "Return Rate", value: "1.8%", change: -0.4, trend: "down" as const },
+  ],
+  recentOrders: [
+    { id: "NOS-0001", customer: "Ahmed Hassan", amount: "EGP 1,450", status: "delivered" },
+    { id: "NOS-0002", customer: "Sara Ibrahim", amount: "EGP 780", status: "pending" },
+    { id: "NOS-0003", customer: "Mohamed Farid", amount: "EGP 1,920", status: "in_transit" },
+    { id: "NOS-0004", customer: "Nour El-Din", amount: "EGP 650", status: "in_transit" },
+    { id: "NOS-0005", customer: "Yasmine Khalil", amount: "EGP 2,100", status: "delivered" },
+  ],
+  shippingPipeline: [
+    { label: "New", count: 12, color: "#9ca3af" },
+    { label: "In Progress", count: 45, color: "#3b82f6" },
+    { label: "Out for Delivery", count: 18, color: "#f59e0b" },
+    { label: "Delivered Today", count: 23, color: "#22c55e" },
+    { label: "Returns", count: 3, color: "#ef4444" },
+  ],
+  revenueTrend: days7.map((d, i) => ({
+    date: d.label,
+    revenue: [15200, 18400, 17800, 21300, 19600, 16900, 18450][i],
+  })),
+  systemStatus: [
+    { name: "Shopify", status: "connected" as const, detail: "47 events today" },
+    { name: "Bosta", status: "connected" as const, detail: "23 shipments synced" },
+    { name: "Meta Ads", status: "connected" as const, detail: "Last sync 5m ago" },
+  ],
+};

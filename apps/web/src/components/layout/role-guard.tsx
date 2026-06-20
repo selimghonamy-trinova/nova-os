@@ -46,10 +46,10 @@ const rolePermissions: Record<UserRole, Record<string, AccessLevel>> = {
 
 // Default landing page per role
 const defaultPage: Record<UserRole, string> = {
-  owner: "/orders",
-  operations: "/orders",
-  finance: "/finance",
-  viewer: "/orders",
+  owner: "/home",
+  operations: "/home",
+  finance: "/home",
+  viewer: "/home",
 };
 
 export function hasAccess(
@@ -57,6 +57,9 @@ export function hasAccess(
   resource: string,
   requiredAccess: AccessLevel = "r"
 ): boolean {
+  // Home is accessible to all roles
+  if (resource === "home") return true;
+
   const perms = rolePermissions[role];
   const perm = perms[resource];
   if (!perm) return false;

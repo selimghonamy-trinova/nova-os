@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Home,
   ShoppingCart,
   Package,
   Truck,
@@ -33,13 +34,14 @@ interface TabItem {
 }
 
 const mainTabs: TabItem[] = [
+  { label: "Home", href: "/home", icon: Home, resource: "home" },
   { label: "Orders", href: "/orders", icon: ShoppingCart, resource: "orders" },
-  { label: "Inventory", href: "/inventory", icon: Package, resource: "inventory" },
   { label: "Shipping", href: "/shipping", icon: Truck, resource: "shipping" },
   { label: "Analytics", href: "/analytics", icon: BarChart3, resource: "analytics" },
 ];
 
 const moreTabs: TabItem[] = [
+  { label: "Inventory", href: "/inventory", icon: Package, resource: "inventory" },
   { label: "Customers", href: "/customers", icon: Users, resource: "customers" },
   { label: "Returns", href: "/returns", icon: RotateCcw, resource: "returns" },
   { label: "Finance", href: "/finance", icon: DollarSign, resource: "finance" },

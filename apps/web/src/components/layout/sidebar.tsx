@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Home,
   ShoppingCart,
   Package,
   Truck,
@@ -44,6 +45,13 @@ interface NavGroup {
   title: string;
   items: NavItem[];
 }
+
+const homeItem: NavItem = {
+  label: "Home",
+  href: "/home",
+  icon: Home,
+  resource: "home",
+};
 
 const navGroups: NavGroup[] = [
   {
@@ -127,7 +135,7 @@ export function Sidebar({ role, mobile = false }: SidebarProps) {
     >
       {/* Logo */}
       <div className={cn("flex items-center h-14 px-4", isCollapsed && "justify-center")}>
-        <Link href="/orders" className="flex items-center gap-2">
+        <Link href="/home" className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-sm">
             N
           </div>
@@ -142,57 +150,96 @@ export function Sidebar({ role, mobile = false }: SidebarProps) {
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-2 py-4 space-y-6">
         <TooltipProvider delayDuration={0}>
-          {navGroups.map((group) => {
+          {/* Home item — always visible */}
+          <div className="space-y-1">
+            {(() => {
+              const isHomeActive = pathname === "/home" || pathname === "/";
+              const HomeIcon = homeItem.icon;
+
+              const homeLinkContent = (
+                <Link
+                  href={homeItem.href}
+                  className={cn(
+                    "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                    isHomeActive
+                      ? "bg-primary/10 text-primary border-l-2 border-primary"
+                      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                    isCollapsed && "justify-center px-2 border-l-0"
+                  )}
+                >
+                  <HomeIcon className="h-4 w-4 shrink-0" />
+                  {!isCollapsed && <span>{homeItem.label}</span>}
+                </Link>
+              );
+
+              if (isCollapsed) {
+                return (
+                  <Tooltip>
+                    <TooltipTrigger asChild>{homeLinkContent}</TooltipTrigger>
+                    <TooltipContent side="right">Home</TooltipContent>
+                  </Tooltip>
+                );
+              }
+              return homeLinkContent;
+            })()}
+          </div>
+
+          <Separator className="mx-2" />
+
+          {navGroups.map((group, groupIdx) => {
             const visibleItems = group.items.filter((item) =>
               hasAccess(role, item.resource)
             );
             if (visibleItems.length === 0) return null;
 
             return (
-              <div key={group.title} className="space-y-1">
-                {!isCollapsed && (
-                  <p className="px-3 text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
-                    {group.title}
-                  </p>
-                )}
-                {visibleItems.map((item) => {
-                  const isActive = pathname.startsWith(item.href);
-                  const Icon = item.icon;
+              <React.Fragment key={group.title}>
+                {groupIdx > 0 && <Separator className="mx-2" />}
+                <div className="space-y-1">
+                  {!isCollapsed && (
+                    <p className="px-3 text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+                      {group.title}
+                    </p>
+                  )}
+                  {visibleItems.map((item) => {
+                    const isActive = pathname.startsWith(item.href);
+                    const Icon = item.icon;
 
-                  const linkContent = (
-                    <Link
-                      href={item.href}
-                      className={cn(
-                        "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                        isActive
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                        isCollapsed && "justify-center px-2"
-                      )}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      {!isCollapsed && <span>{item.label}</span>}
-                    </Link>
-                  );
-
-                  if (isCollapsed) {
-                    return (
-                      <Tooltip key={item.href}>
-                        <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
-                        <TooltipContent side="right">
-                          {item.label}
-                        </TooltipContent>
-                      </Tooltip>
+                    const linkContent = (
+                      <Link
+                        href={item.href}
+                        className={cn(
+                          "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                          isActive
+                            ? "bg-primary/10 text-primary border-l-2 border-primary"
+                            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                          isCollapsed && "justify-center px-2 border-l-0"
+                        )}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" />
+                        {!isCollapsed && <span>{item.label}</span>}
+                      </Link>
                     );
-                  }
 
-                  return (
-                    <React.Fragment key={item.href}>
-                      {linkContent}
-                    </React.Fragment>
-                  );
-                })}
-              </div>
+                    if (isCollapsed) {
+                      return (
+                        <Tooltip key={item.href}>
+                          <TooltipTrigger asChild>{linkContent}</TooltipTrigger>
+                          <TooltipContent side="right">
+                            {item.label}
+                          </TooltipContent>
+                        </Tooltip>
+                      );
+                    }
+
+                    return (
+                      <React.Fragment key={item.href}>
+                        {linkContent}
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              </React.Fragment>
             );
           })}
         </TooltipProvider>
@@ -226,17 +273,17 @@ export function Sidebar({ role, mobile = false }: SidebarProps) {
         {/* User info */}
         <div
           className={cn(
-            "flex items-center gap-3 rounded-md px-3 py-2",
-            isCollapsed && "justify-center px-0"
+            "flex items-center gap-3 rounded-lg px-3 py-2.5 bg-muted/50",
+            isCollapsed && "justify-center px-0 bg-transparent"
           )}
         >
-          <Avatar className="h-8 w-8">
-            <AvatarFallback className="text-xs">{initials}</AvatarFallback>
+          <Avatar className="h-8 w-8 ring-2 ring-primary/20">
+            <AvatarFallback className="text-xs font-semibold bg-primary/10 text-primary">{initials}</AvatarFallback>
           </Avatar>
           {!isCollapsed && (
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{user.name}</p>
-              <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+              <p className="text-sm font-semibold truncate">{user.name}</p>
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 capitalize">
                 {user.role}
               </Badge>
             </div>
