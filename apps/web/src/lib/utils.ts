@@ -17,6 +17,10 @@ export function formatNumber(num: number | string): string {
   return n.toLocaleString();
 }
 
+export function formatNovaOsId(num: number): string {
+  return `NOS-${String(num).padStart(4, "0")}`;
+}
+
 export function formatRelativeDate(date: string | Date): string {
   const d = typeof date === "string" ? new Date(date) : date;
   const now = new Date();

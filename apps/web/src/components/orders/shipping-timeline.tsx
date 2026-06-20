@@ -3,6 +3,12 @@
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+interface TimelineStep {
+  label: string;
+  status: "completed" | "current" | "pending";
+  timestamp?: string;
+}
+
 const STEPS = [
   { key: "pending", label: "Pending" },
   { key: "picked_up", label: "Picked Up" },
@@ -17,11 +23,29 @@ function stepIndex(status: ShipmentStatus): number {
   return STEPS.findIndex((s) => s.key === status);
 }
 
-interface ShippingTimelineProps {
-  status: ShipmentStatus;
+function formatTimestamp(ts: string): string {
+  const d = new Date(ts);
+  return d.toLocaleDateString("en-EG", {
+    month: "short",
+    day: "numeric",
+  }) + " " + d.toLocaleTimeString("en-EG", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
 }
 
-export function ShippingTimeline({ status }: ShippingTimelineProps) {
+interface ShippingTimelineProps {
+  status: ShipmentStatus;
+  timestamps?: {
+    pending?: string;
+    picked_up?: string;
+    in_transit?: string;
+    delivered?: string;
+  };
+}
+
+export function ShippingTimeline({ status, timestamps }: ShippingTimelineProps) {
   const currentIdx = stepIndex(status);
   const isReturned = status === "returned";
 
@@ -32,6 +56,7 @@ export function ShippingTimeline({ status }: ShippingTimelineProps) {
         const isCurrent = !isReturned && idx === currentIdx;
         const isFuture = isReturned || idx > currentIdx;
         const isLast = idx === STEPS.length - 1;
+        const ts = timestamps?.[step.key];
 
         return (
           <div key={step.key} className="flex gap-3">
@@ -65,7 +90,7 @@ export function ShippingTimeline({ status }: ShippingTimelineProps) {
                 />
               )}
             </div>
-            {/* Label */}
+            {/* Label + timestamp */}
             <div className={cn("pb-6", isLast && "pb-0")}>
               <p
                 className={cn(
@@ -77,6 +102,11 @@ export function ShippingTimeline({ status }: ShippingTimelineProps) {
               >
                 {step.label}
               </p>
+              {(isCompleted || isCurrent) && ts && (
+                <p className="text-xs text-muted-foreground">
+                  {formatTimestamp(ts)}
+                </p>
+              )}
             </div>
           </div>
         );

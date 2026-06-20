@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/table";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/common/empty-state";
-import { formatCurrency, formatRelativeDate } from "@/lib/utils";
+import { formatCurrency, formatRelativeDate, formatNovaOsId } from "@/lib/utils";
 import { mockOrders } from "@/lib/mock-data";
 
 const PAGE_SIZE = 10;
@@ -63,7 +63,9 @@ export default function OrdersPage() {
         (o) =>
           o.orderNumber.includes(q) ||
           o.customerName.toLowerCase().includes(q) ||
-          o.customerEmail.toLowerCase().includes(q)
+          o.customerEmail.toLowerCase().includes(q) ||
+          formatNovaOsId(o.novaOsNumber).toLowerCase().includes(q) ||
+          (o.bostaTrackingNumber?.toLowerCase().includes(q) ?? false)
       );
     }
 
@@ -203,14 +205,22 @@ export default function OrdersPage() {
                   className="cursor-pointer"
                   onClick={() => router.push(`/orders/${order.id}`)}
                 >
-                  <TableCell className="font-medium">
-                    <Link
-                      href={`/orders/${order.id}`}
-                      className="text-primary hover:underline"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      #{order.orderNumber}
-                    </Link>
+                  <TableCell>
+                    <div className="space-y-0.5">
+                      <Link
+                        href={`/orders/${order.id}`}
+                        className="font-semibold text-primary hover:underline"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        {formatNovaOsId(order.novaOsNumber)}
+                      </Link>
+                      <p className="text-xs text-muted-foreground">
+                        Shopify #{order.orderNumber}
+                        {order.bostaTrackingNumber && (
+                          <> &middot; Bosta {order.bostaTrackingNumber.slice(0, 11)}...</>
+                        )}
+                      </p>
+                    </div>
                   </TableCell>
                   <TableCell>{order.customerName}</TableCell>
                   <TableCell className="text-muted-foreground">
