@@ -23,6 +23,7 @@ export const orders = pgTable(
     currency: varchar("currency", { length: 3 }).notNull().default("EGP"),
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    novaOsNumber: integer("nova_os_number").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

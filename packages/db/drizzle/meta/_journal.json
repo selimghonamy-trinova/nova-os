@@ -15,6 +15,13 @@
       "when": 1781976092673,
       "tag": "0001_add-expenses-employees",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1781979516605,
+      "tag": "0002_add-nova-os-number-and-campaign-mappings",
+      "breakpoints": true
     }
   ]
 }

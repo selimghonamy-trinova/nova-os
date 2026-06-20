@@ -14,6 +14,8 @@ import {
   settingsRoutes,
   expensesRoutes,
   salariesRoutes,
+  campaignMappingsRoutes,
+  syncLogsRoutes,
 } from "./routes/index.js";
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
@@ -34,6 +36,8 @@ app.route("/api/finance", financeRoutes);
 app.route("/api/settings", settingsRoutes);
 app.route("/api/expenses", expensesRoutes);
 app.route("/api/salaries", salariesRoutes);
+app.route("/api/campaign-mappings", campaignMappingsRoutes);
+app.route("/api/sync-logs", syncLogsRoutes);
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 

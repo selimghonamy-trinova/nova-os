@@ -13,3 +13,4 @@ export { dailyMetrics } from "./daily-metrics.js";
 export { syncLog, syncSourceEnum, syncTypeEnum } from "./sync-log.js";
 export { expenses, expenseCategoryEnum } from "./expenses.js";
 export { employees } from "./employees.js";
+export { campaignProductMappings } from "./campaign-product-mappings.js";
