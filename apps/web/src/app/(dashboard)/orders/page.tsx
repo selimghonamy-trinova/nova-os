@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { Search, X, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,22 +21,47 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/common/empty-state";
 import { formatCurrency, formatRelativeDate, formatNovaOsId } from "@/lib/utils";
-import { mockOrders } from "@/lib/mock-data";
+import { useOrders } from "@/lib/hooks/use-orders";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 export default function OrdersPage() {
   const router = useRouter();
 
-  // Filters
   const [search, setSearch] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [paymentFilter, setPaymentFilter] = React.useState("all");
   const [fulfillmentFilter, setFulfillmentFilter] = React.useState("all");
   const [page, setPage] = React.useState(1);
+
+  // Debounce search
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Reset page when filters change
+  React.useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, statusFilter, paymentFilter, fulfillmentFilter]);
+
+  const params: Record<string, string> = {
+    page: String(page),
+    limit: String(PAGE_SIZE),
+    sortBy: "placed_at",
+    sortOrder: "desc",
+  };
+  if (debouncedSearch) params.search = debouncedSearch;
+  if (statusFilter !== "all") params.status = statusFilter;
+  if (paymentFilter !== "all") params.financialStatus = paymentFilter;
+  if (fulfillmentFilter !== "all") params.fulfillmentStatus = fulfillmentFilter;
+
+  const { data, isLoading, error } = useOrders(params);
 
   const hasFilters =
     search !== "" ||
@@ -46,78 +71,28 @@ export default function OrdersPage() {
 
   function clearFilters() {
     setSearch("");
+    setDebouncedSearch("");
     setStatusFilter("all");
     setPaymentFilter("all");
     setFulfillmentFilter("all");
     setPage(1);
   }
 
-  // Filter and sort orders
-  const filtered = React.useMemo(() => {
-    let result = [...mockOrders];
-
-    // Search
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter(
-        (o) =>
-          o.orderNumber.includes(q) ||
-          o.customerName.toLowerCase().includes(q) ||
-          o.customerEmail.toLowerCase().includes(q) ||
-          formatNovaOsId(o.novaOsNumber).toLowerCase().includes(q) ||
-          (o.bostaTrackingNumber?.toLowerCase().includes(q) ?? false)
-      );
-    }
-
-    // Status
-    if (statusFilter !== "all") {
-      result = result.filter((o) => o.status === statusFilter);
-    }
-
-    // Payment
-    if (paymentFilter !== "all") {
-      result = result.filter((o) => o.financialStatus === paymentFilter);
-    }
-
-    // Fulfillment
-    if (fulfillmentFilter !== "all") {
-      result = result.filter((o) => o.fulfillmentStatus === fulfillmentFilter);
-    }
-
-    // Sort by date descending
-    result.sort(
-      (a, b) => new Date(b.placedAt).getTime() - new Date(a.placedAt).getTime()
-    );
-
-    return result;
-  }, [search, statusFilter, paymentFilter, fulfillmentFilter]);
-
-  // Pagination
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safeCurrentPage = Math.min(page, totalPages);
-  const paginated = filtered.slice(
-    (safeCurrentPage - 1) * PAGE_SIZE,
-    safeCurrentPage * PAGE_SIZE
-  );
-
-  // Reset page when filters change
-  React.useEffect(() => {
-    setPage(1);
-  }, [search, statusFilter, paymentFilter, fulfillmentFilter]);
+  const orders = data?.data ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = data?.totalPages ?? 1;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold tracking-tight">Orders</h1>
         <p className="text-sm text-muted-foreground">
-          Showing {paginated.length} of {filtered.length} orders
+          {isLoading ? "Loading..." : `${total} orders total`}
         </p>
       </div>
 
       {/* Filter bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
-        {/* Search */}
         <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
@@ -128,7 +103,6 @@ export default function OrdersPage() {
           />
         </div>
 
-        {/* Status */}
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-[150px]">
             <SelectValue placeholder="Status" />
@@ -141,7 +115,6 @@ export default function OrdersPage() {
           </SelectContent>
         </Select>
 
-        {/* Payment */}
         <Select value={paymentFilter} onValueChange={setPaymentFilter}>
           <SelectTrigger className="w-[180px]">
             <SelectValue placeholder="Payment" />
@@ -155,7 +128,6 @@ export default function OrdersPage() {
           </SelectContent>
         </Select>
 
-        {/* Fulfillment */}
         <Select value={fulfillmentFilter} onValueChange={setFulfillmentFilter}>
           <SelectTrigger className="w-[180px]">
             <SelectValue placeholder="Fulfillment" />
@@ -168,7 +140,6 @@ export default function OrdersPage() {
           </SelectContent>
         </Select>
 
-        {/* Clear filters */}
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={clearFilters}>
             <X className="h-4 w-4 mr-1" />
@@ -177,14 +148,8 @@ export default function OrdersPage() {
         )}
       </div>
 
-      {/* Table */}
-      {paginated.length === 0 ? (
-        <EmptyState
-          title="No orders found"
-          description="Try adjusting your filters to find what you're looking for."
-          action={hasFilters ? { label: "Clear filters", onClick: clearFilters } : undefined}
-        />
-      ) : (
+      {/* Loading state */}
+      {isLoading && (
         <div className="rounded-md border">
           <Table>
             <TableHeader>
@@ -195,11 +160,56 @@ export default function OrdersPage() {
                 <TableHead className="text-right">Total</TableHead>
                 <TableHead>Payment</TableHead>
                 <TableHead>Fulfillment</TableHead>
-                <TableHead>Shipping</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {paginated.map((order) => (
+              {Array.from({ length: 10 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell><Skeleton className="h-4 w-24" /></TableCell>
+                  <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                  <TableCell><Skeleton className="h-4 w-20" /></TableCell>
+                  <TableCell><Skeleton className="h-4 w-24" /></TableCell>
+                  <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                  <TableCell><Skeleton className="h-4 w-20" /></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {/* Error state */}
+      {error && !isLoading && (
+        <EmptyState
+          title="Failed to load orders"
+          description={error.message || "Could not connect to the API. Is the backend running?"}
+        />
+      )}
+
+      {/* Data */}
+      {!isLoading && !error && orders.length === 0 && (
+        <EmptyState
+          title="No orders found"
+          description="Try adjusting your filters to find what you're looking for."
+          action={hasFilters ? { label: "Clear filters", onClick: clearFilters } : undefined}
+        />
+      )}
+
+      {!isLoading && !error && orders.length > 0 && (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Order</TableHead>
+                <TableHead>Customer</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead className="text-right">Total</TableHead>
+                <TableHead>Payment</TableHead>
+                <TableHead>Fulfillment</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {orders.map((order: any) => (
                 <TableRow
                   key={order.id}
                   className="cursor-pointer"
@@ -216,17 +226,14 @@ export default function OrdersPage() {
                       </Link>
                       <p className="text-xs text-muted-foreground">
                         Shopify #{order.orderNumber}
-                        {order.bostaTrackingNumber && (
-                          <> &middot; Bosta {order.bostaTrackingNumber.slice(0, 11)}...</>
-                        )}
                       </p>
                     </div>
                   </TableCell>
-                  <TableCell>{order.customerName}</TableCell>
+                  <TableCell>{order.customerName || "—"}</TableCell>
                   <TableCell className="text-muted-foreground">
                     {formatRelativeDate(order.placedAt)}
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right font-medium">
                     {formatCurrency(order.totalPrice)}
                   </TableCell>
                   <TableCell>
@@ -236,14 +243,7 @@ export default function OrdersPage() {
                     {order.fulfillmentStatus ? (
                       <StatusBadge status={order.fulfillmentStatus} />
                     ) : (
-                      <span className="text-sm text-muted-foreground">-</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {order.shipmentStatus ? (
-                      <StatusBadge status={order.shipmentStatus} />
-                    ) : (
-                      <span className="text-sm text-muted-foreground">-</span>
+                      <span className="text-sm text-muted-foreground">—</span>
                     )}
                   </TableCell>
                 </TableRow>
@@ -259,18 +259,18 @@ export default function OrdersPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={safeCurrentPage <= 1}
+            disabled={page <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
             Previous
           </Button>
           <span className="text-sm text-muted-foreground">
-            Page {safeCurrentPage} of {totalPages}
+            Page {page} of {totalPages}
           </span>
           <Button
             variant="outline"
             size="sm"
-            disabled={safeCurrentPage >= totalPages}
+            disabled={page >= totalPages}
             onClick={() => setPage((p) => p + 1)}
           >
             Next
