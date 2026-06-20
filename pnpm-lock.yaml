@@ -89,11 +89,30 @@ importers:
         specifier: ^4.1.9
         version: 4.1.9(@types/node@26.0.0)(vite@8.0.16(@types/node@26.0.0)(esbuild@0.28.1)(tsx@4.22.4))
 
-  packages/integrations/bosta: {}
+  packages/integrations/bosta:
+    dependencies:
+      '@nova-os/shared':
+        specifier: workspace:^
+        version: link:../../shared
+    devDependencies:
+      '@types/node':
+        specifier: ^26.0.0
+        version: 26.0.0
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@types/node@26.0.0)(vite@8.0.16(@types/node@26.0.0)(esbuild@0.28.1)(tsx@4.22.4))
 
   packages/integrations/meta-ads: {}
 
-  packages/integrations/shopify: {}
+  packages/integrations/shopify:
+    dependencies:
+      '@nova-os/shared':
+        specifier: workspace:*
+        version: link:../../shared
+    devDependencies:
+      vitest:
+        specifier: ^4.1.9
+        version: 4.1.9(@types/node@26.0.0)(vite@8.0.16(@types/node@26.0.0)(esbuild@0.28.1)(tsx@4.22.4))
 
   packages/shared:
     dependencies:
