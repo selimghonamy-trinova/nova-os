@@ -5,3 +5,5 @@ export { default as bostaActionsRoutes } from "./bosta-actions.js";
 export { default as analyticsRoutes } from "./analytics.js";
 export { default as financeRoutes } from "./finance.js";
 export { default as settingsRoutes } from "./settings.js";
+export { default as expensesRoutes } from "./expenses.js";
+export { default as salariesRoutes } from "./salaries.js";

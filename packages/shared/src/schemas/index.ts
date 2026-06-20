@@ -7,3 +7,13 @@ export {
 } from "./product.js";
 export { shipmentListParamsSchema, type ShipmentListParams } from "./shipment.js";
 export { dateRangeParamsSchema, type DateRangeParams } from "./finance.js";
+export {
+  expenseCreateSchema,
+  expenseUpdateSchema,
+  type ExpenseCreate,
+} from "./expense.js";
+export {
+  employeeCreateSchema,
+  employeeUpdateSchema,
+  type EmployeeCreate,
+} from "./employee.js";

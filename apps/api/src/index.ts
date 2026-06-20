@@ -12,6 +12,8 @@ import {
   analyticsRoutes,
   financeRoutes,
   settingsRoutes,
+  expensesRoutes,
+  salariesRoutes,
 } from "./routes/index.js";
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
@@ -30,6 +32,8 @@ app.route("/api/bosta", bostaActionsRoutes);
 app.route("/api/analytics", analyticsRoutes);
 app.route("/api/finance", financeRoutes);
 app.route("/api/settings", settingsRoutes);
+app.route("/api/expenses", expensesRoutes);
+app.route("/api/salaries", salariesRoutes);
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 

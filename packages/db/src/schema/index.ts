@@ -11,3 +11,5 @@ export { adCampaigns } from "./ad-campaigns.js";
 export { adInsights } from "./ad-insights.js";
 export { dailyMetrics } from "./daily-metrics.js";
 export { syncLog, syncSourceEnum, syncTypeEnum } from "./sync-log.js";
+export { expenses, expenseCategoryEnum } from "./expenses.js";
+export { employees } from "./employees.js";

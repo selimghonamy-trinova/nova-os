@@ -14,6 +14,8 @@ import {
   adInsights,
   dailyMetrics,
   syncLog,
+  expenses,
+  employees,
 } from "../schema/index.js";
 
 const ALL_TABLES = [
@@ -30,11 +32,13 @@ const ALL_TABLES = [
   { table: adInsights, name: "ad_insights" },
   { table: dailyMetrics, name: "daily_metrics" },
   { table: syncLog, name: "sync_log" },
+  { table: expenses, name: "expenses" },
+  { table: employees, name: "employees" },
 ];
 
 describe("database schema", () => {
-  it("exports all 13 tables", () => {
-    expect(ALL_TABLES).toHaveLength(13);
+  it("exports all 15 tables", () => {
+    expect(ALL_TABLES).toHaveLength(15);
   });
 
   for (const { table, name } of ALL_TABLES) {
