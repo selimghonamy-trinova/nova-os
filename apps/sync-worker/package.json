@@ -6,8 +6,22 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --outfile=dist/index.js --format=esm --external:@aws-sdk/*",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.800.0",
+    "@nova-os/bosta": "workspace:*",
+    "@nova-os/db": "workspace:*",
+    "@nova-os/meta-ads": "workspace:*",
+    "@nova-os/shopify": "workspace:*",
+    "drizzle-orm": "^0.45.2",
+    "postgres": "^3.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "vitest": "^4.1.9"
   }
 }
