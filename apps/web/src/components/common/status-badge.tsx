@@ -27,6 +27,18 @@ const statusMap: Record<string, StatusType> = {
   failed: "error",
   cancelled: "error",
 
+  // Bosta shipping statuses
+  new: "default",
+  heading_to_customer: "info",
+  rescheduled: "warning",
+  unclear_address: "warning",
+  return_on_way: "warning",
+  awaiting_action: "warning",
+  successful: "success",
+  delivery_failed: "error",
+  rejected_return: "error",
+  not_applicable: "default",
+
   // Order status
   confirmed: "success",
   processing: "info",

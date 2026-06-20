@@ -1364,41 +1364,395 @@ export const mockProducts: MockProduct[] = [
 ];
 
 // ===========================================================================
-// Shipments mock data
+// Shipments mock data (Bosta-aligned)
 // ===========================================================================
+
+export type ShipmentStatusCategory =
+  | "new"
+  | "in_progress"
+  | "unclear_address"
+  | "returns_on_way"
+  | "awaiting_action"
+  | "successful"
+  | "unsuccessful"
+  | "rejected_returns"
+  | "fulfilled";
+
+export type CollectionMethod = "cod" | "paid_online" | "no_collection";
+export type PaymentStatus = "paid" | "not_applicable" | "pending";
+export type PackageSize = "small" | "medium" | "large";
+export type ShipmentType = "deliver" | "return";
 
 export interface MockShipment {
   id: string;
-  orderId: string;
-  orderNumber: string;
-  trackingNumber: string;
-  status: "pending" | "picked_up" | "in_transit" | "delivered" | "returned";
-  codAmount: string;
-  codCollected: string;
+  bostaOrderId: string;
+  novaOsNumber: number;
+  shopifyOrderNumber: string;
+  type: ShipmentType;
+  packageSize: PackageSize;
+  customerName: string;
+  customerPhone: string;
+  customerCity: string;
+  customerZone: string;
+  customerAddress: string;
+  collectionAmount: string;
+  collectionMethod: CollectionMethod;
+  flexShipFees: string;
+  paymentStatus: PaymentStatus;
+  status: string;
+  statusCategory: ShipmentStatusCategory;
+  attempts: number;
+  maxAttempts: number;
+  estimatedDelivery: string;
+  maxDelivery: string;
+  isPrinted: boolean;
+  createdAt: string;
+  lastUpdate: string;
   shippedAt: string | null;
   deliveredAt: string | null;
-  createdAt: string;
+  trackingNumber: string;
+  receiverName: string | null;
+  receiverPhone: string | null;
+  deliveryNotes: string | null;
 }
 
 export const mockShipments: MockShipment[] = [
-  { id: "shp_001", orderId: "ord_001", orderNumber: "1001", trackingNumber: "BOSTA-20260618-001", status: "delivered", codAmount: "0.00", codCollected: "0.00", shippedAt: "2026-06-18T08:00:00Z", deliveredAt: "2026-06-19T14:30:00Z", createdAt: "2026-06-17T16:00:00Z" },
-  { id: "shp_002", orderId: "ord_002", orderNumber: "1002", trackingNumber: "BOSTA-20260619-002", status: "pending", codAmount: "780.00", codCollected: "0.00", shippedAt: null, deliveredAt: null, createdAt: "2026-06-19T15:00:00Z" },
-  { id: "shp_003", orderId: "ord_003", orderNumber: "1003", trackingNumber: "BOSTA-20260618-003", status: "pending", codAmount: "1920.00", codCollected: "0.00", shippedAt: null, deliveredAt: null, createdAt: "2026-06-18T12:00:00Z" },
-  { id: "shp_004", orderId: "ord_004", orderNumber: "1004", trackingNumber: "BOSTA-20260617-004", status: "in_transit", codAmount: "650.00", codCollected: "0.00", shippedAt: "2026-06-17T10:00:00Z", deliveredAt: null, createdAt: "2026-06-17T09:00:00Z" },
-  { id: "shp_005", orderId: "ord_005", orderNumber: "1005", trackingNumber: "BOSTA-20260616-005", status: "delivered", codAmount: "0.00", codCollected: "0.00", shippedAt: "2026-06-16T09:30:00Z", deliveredAt: "2026-06-18T11:00:00Z", createdAt: "2026-06-16T08:30:00Z" },
-  { id: "shp_006", orderId: "ord_007", orderNumber: "1007", trackingNumber: "BOSTA-20260614-006", status: "picked_up", codAmount: "1680.00", codCollected: "0.00", shippedAt: "2026-06-14T14:00:00Z", deliveredAt: null, createdAt: "2026-06-14T11:00:00Z" },
-  { id: "shp_007", orderId: "ord_008", orderNumber: "1008", trackingNumber: "BOSTA-20260613-007", status: "delivered", codAmount: "350.00", codCollected: "350.00", shippedAt: "2026-06-13T10:00:00Z", deliveredAt: "2026-06-15T13:00:00Z", createdAt: "2026-06-13T09:00:00Z" },
-  { id: "shp_008", orderId: "ord_009", orderNumber: "1009", trackingNumber: "BOSTA-20260612-008", status: "delivered", codAmount: "1150.00", codCollected: "1150.00", shippedAt: "2026-06-12T11:00:00Z", deliveredAt: "2026-06-14T16:00:00Z", createdAt: "2026-06-12T10:00:00Z" },
-  { id: "shp_009", orderId: "ord_010", orderNumber: "1010", trackingNumber: "BOSTA-20260611-009", status: "delivered", codAmount: "900.00", codCollected: "650.00", shippedAt: "2026-06-11T08:30:00Z", deliveredAt: "2026-06-13T12:00:00Z", createdAt: "2026-06-11T08:00:00Z" },
-  { id: "shp_010", orderId: "ord_011", orderNumber: "1011", trackingNumber: "BOSTA-20260610-010", status: "delivered", codAmount: "1350.00", codCollected: "1350.00", shippedAt: "2026-06-10T09:00:00Z", deliveredAt: "2026-06-12T15:00:00Z", createdAt: "2026-06-10T08:00:00Z" },
-  { id: "shp_011", orderId: "ord_012", orderNumber: "1012", trackingNumber: "BOSTA-20260609-011", status: "pending", codAmount: "600.00", codCollected: "0.00", shippedAt: null, deliveredAt: null, createdAt: "2026-06-09T08:30:00Z" },
-  { id: "shp_012", orderId: "ord_013", orderNumber: "1013", trackingNumber: "BOSTA-20260608-012", status: "in_transit", codAmount: "1550.00", codCollected: "0.00", shippedAt: "2026-06-08T14:00:00Z", deliveredAt: null, createdAt: "2026-06-08T12:00:00Z" },
-  { id: "shp_013", orderId: "ord_015", orderNumber: "1015", trackingNumber: "BOSTA-20260606-013", status: "delivered", codAmount: "0.00", codCollected: "0.00", shippedAt: "2026-06-06T11:00:00Z", deliveredAt: "2026-06-09T10:00:00Z", createdAt: "2026-06-06T10:00:00Z" },
-  { id: "shp_014", orderId: "ord_016", orderNumber: "1016", trackingNumber: "BOSTA-20260605-014", status: "returned", codAmount: "750.00", codCollected: "0.00", shippedAt: "2026-06-05T10:00:00Z", deliveredAt: null, createdAt: "2026-06-05T09:00:00Z" },
-  { id: "shp_015", orderId: "ord_017", orderNumber: "1017", trackingNumber: "BOSTA-20260604-015", status: "delivered", codAmount: "480.00", codCollected: "480.00", shippedAt: "2026-06-04T08:00:00Z", deliveredAt: "2026-06-07T11:30:00Z", createdAt: "2026-06-04T07:30:00Z" },
-  { id: "shp_016", orderId: "ord_018", orderNumber: "1018", trackingNumber: "BOSTA-20260603-016", status: "picked_up", codAmount: "1200.00", codCollected: "0.00", shippedAt: "2026-06-03T15:00:00Z", deliveredAt: null, createdAt: "2026-06-03T14:00:00Z" },
-  { id: "shp_017", orderId: "ord_002", orderNumber: "1002", trackingNumber: "BOSTA-20260620-017", status: "pending", codAmount: "0.00", codCollected: "0.00", shippedAt: null, deliveredAt: null, createdAt: "2026-06-20T10:00:00Z" },
-  { id: "shp_018", orderId: "ord_003", orderNumber: "1003", trackingNumber: "BOSTA-20260620-018", status: "in_transit", codAmount: "1920.00", codCollected: "960.00", shippedAt: "2026-06-19T08:00:00Z", deliveredAt: null, createdAt: "2026-06-18T16:00:00Z" },
+  {
+    id: "shp_001", bostaOrderId: "7284619350", novaOsNumber: 1, shopifyOrderNumber: "#1001",
+    type: "deliver", packageSize: "medium", customerName: "Ahmed Hassan", customerPhone: "+20 100 123 4567",
+    customerCity: "Cairo", customerZone: "Downtown", customerAddress: "15 El-Tahrir St, Apt 4B",
+    collectionAmount: "0.00", collectionMethod: "paid_online", flexShipFees: "65.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-19", maxDelivery: "2026-06-20",
+    isPrinted: true, createdAt: "2026-06-17T16:00:00Z", lastUpdate: "2026-06-19T14:30:00Z",
+    shippedAt: "2026-06-18T08:00:00Z", deliveredAt: "2026-06-19T14:30:00Z",
+    trackingNumber: "BOS-100200301", receiverName: "Ahmed Hassan", receiverPhone: "+20 100 123 4567",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_002", bostaOrderId: "7284619351", novaOsNumber: 2, shopifyOrderNumber: "#1002",
+    type: "deliver", packageSize: "small", customerName: "Sara Ibrahim", customerPhone: "+20 111 234 5678",
+    customerCity: "Alexandria", customerZone: "Miami", customerAddress: "28 Corniche El-Nil, Floor 3",
+    collectionAmount: "780.00", collectionMethod: "cod", flexShipFees: "85.00",
+    paymentStatus: "pending", status: "new", statusCategory: "new",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-22", maxDelivery: "2026-06-24",
+    isPrinted: false, createdAt: "2026-06-19T15:00:00Z", lastUpdate: "2026-06-19T15:00:00Z",
+    shippedAt: null, deliveredAt: null,
+    trackingNumber: "BOS-100200302", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Ring doorbell twice",
+  },
+  {
+    id: "shp_003", bostaOrderId: "7284619352", novaOsNumber: 3, shopifyOrderNumber: "#1003",
+    type: "deliver", packageSize: "large", customerName: "Mohamed Farid", customerPhone: "+20 122 345 6789",
+    customerCity: "Giza", customerZone: "Mohandessin", customerAddress: "7 Gameat El-Dowal St",
+    collectionAmount: "1920.00", collectionMethod: "cod", flexShipFees: "95.00",
+    paymentStatus: "pending", status: "heading_to_customer", statusCategory: "in_progress",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-21", maxDelivery: "2026-06-23",
+    isPrinted: true, createdAt: "2026-06-18T12:00:00Z", lastUpdate: "2026-06-20T09:00:00Z",
+    shippedAt: "2026-06-19T08:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200303", receiverName: null, receiverPhone: null,
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_004", bostaOrderId: "7284619353", novaOsNumber: 4, shopifyOrderNumber: "#1004",
+    type: "deliver", packageSize: "small", customerName: "Nour El-Din", customerPhone: "+20 100 456 7890",
+    customerCity: "Mansoura", customerZone: "El-Mashaya", customerAddress: "42 El-Horreya Ave, Apt 12",
+    collectionAmount: "650.00", collectionMethod: "cod", flexShipFees: "105.00",
+    paymentStatus: "pending", status: "rescheduled", statusCategory: "in_progress",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-22", maxDelivery: "2026-06-24",
+    isPrinted: true, createdAt: "2026-06-17T09:00:00Z", lastUpdate: "2026-06-20T14:00:00Z",
+    shippedAt: "2026-06-17T10:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200304", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Customer requested afternoon delivery",
+  },
+  {
+    id: "shp_005", bostaOrderId: "7284619354", novaOsNumber: 5, shopifyOrderNumber: "#1005",
+    type: "deliver", packageSize: "medium", customerName: "Yasmine Khalil", customerPhone: "+20 112 567 8901",
+    customerCity: "Cairo", customerZone: "Nasr City", customerAddress: "9 Salah Salem St, Villa 3",
+    collectionAmount: "0.00", collectionMethod: "paid_online", flexShipFees: "65.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-18", maxDelivery: "2026-06-19",
+    isPrinted: true, createdAt: "2026-06-16T08:30:00Z", lastUpdate: "2026-06-18T10:45:00Z",
+    shippedAt: "2026-06-16T14:00:00Z", deliveredAt: "2026-06-18T10:45:00Z",
+    trackingNumber: "BOS-100200305", receiverName: "Yasmine Khalil", receiverPhone: "+20 112 567 8901",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_006", bostaOrderId: "7284619355", novaOsNumber: 7, shopifyOrderNumber: "#1007",
+    type: "deliver", packageSize: "large", customerName: "Fatma Abdel-Aal", customerPhone: "+20 115 789 0123",
+    customerCity: "Cairo", customerZone: "Maadi", customerAddress: "18 El-Nasr Road, Block 5",
+    collectionAmount: "1680.00", collectionMethod: "cod", flexShipFees: "75.00",
+    paymentStatus: "pending", status: "heading_to_customer", statusCategory: "in_progress",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-21", maxDelivery: "2026-06-22",
+    isPrinted: true, createdAt: "2026-06-14T11:00:00Z", lastUpdate: "2026-06-20T08:00:00Z",
+    shippedAt: "2026-06-14T14:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200307", receiverName: null, receiverPhone: null,
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_007", bostaOrderId: "7284619356", novaOsNumber: 8, shopifyOrderNumber: "#1008",
+    type: "deliver", packageSize: "small", customerName: "Karim Mostafa", customerPhone: "+20 100 890 1234",
+    customerCity: "Cairo", customerZone: "Nasr City", customerAddress: "55 Abbas El-Akkad St",
+    collectionAmount: "350.00", collectionMethod: "cod", flexShipFees: "60.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-14", maxDelivery: "2026-06-15",
+    isPrinted: true, createdAt: "2026-06-13T09:00:00Z", lastUpdate: "2026-06-15T13:00:00Z",
+    shippedAt: "2026-06-13T10:00:00Z", deliveredAt: "2026-06-15T13:00:00Z",
+    trackingNumber: "BOS-100200308", receiverName: "Karim Mostafa", receiverPhone: "+20 100 890 1234",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_008", bostaOrderId: "7284619357", novaOsNumber: 9, shopifyOrderNumber: "#1009",
+    type: "deliver", packageSize: "medium", customerName: "Hana Zaki", customerPhone: "+20 111 901 2345",
+    customerCity: "Alexandria", customerZone: "Sidi Gaber", customerAddress: "12 El-Geish Ave",
+    collectionAmount: "1150.00", collectionMethod: "cod", flexShipFees: "85.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 2, maxAttempts: 3, estimatedDelivery: "2026-06-13", maxDelivery: "2026-06-14",
+    isPrinted: true, createdAt: "2026-06-12T10:00:00Z", lastUpdate: "2026-06-14T16:00:00Z",
+    shippedAt: "2026-06-12T11:00:00Z", deliveredAt: "2026-06-14T16:00:00Z",
+    trackingNumber: "BOS-100200309", receiverName: "Hana Zaki", receiverPhone: "+20 111 901 2345",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_009", bostaOrderId: "7284619358", novaOsNumber: 10, shopifyOrderNumber: "#1010",
+    type: "deliver", packageSize: "medium", customerName: "Tamer Adel", customerPhone: "+20 122 012 3456",
+    customerCity: "Giza", customerZone: "Dokki", customerAddress: "3 El-Batal Ahmed Abdel Aziz St",
+    collectionAmount: "900.00", collectionMethod: "cod", flexShipFees: "70.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-12", maxDelivery: "2026-06-13",
+    isPrinted: true, createdAt: "2026-06-11T08:00:00Z", lastUpdate: "2026-06-13T12:00:00Z",
+    shippedAt: "2026-06-11T08:30:00Z", deliveredAt: "2026-06-13T12:00:00Z",
+    trackingNumber: "BOS-100200310", receiverName: "Tamer Adel", receiverPhone: "+20 122 012 3456",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_010", bostaOrderId: "7284619359", novaOsNumber: 11, shopifyOrderNumber: "#1011",
+    type: "deliver", packageSize: "medium", customerName: "Layla Mahmoud", customerPhone: "+20 100 234 5678",
+    customerCity: "Cairo", customerZone: "Abbassia", customerAddress: "27 Ramses St, Floor 6",
+    collectionAmount: "1350.00", collectionMethod: "cod", flexShipFees: "65.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-11", maxDelivery: "2026-06-12",
+    isPrinted: true, createdAt: "2026-06-10T08:00:00Z", lastUpdate: "2026-06-12T15:00:00Z",
+    shippedAt: "2026-06-10T09:00:00Z", deliveredAt: "2026-06-12T15:00:00Z",
+    trackingNumber: "BOS-100200311", receiverName: "Layla Mahmoud", receiverPhone: "+20 100 234 5678",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_011", bostaOrderId: "7284619360", novaOsNumber: 12, shopifyOrderNumber: "#1012",
+    type: "deliver", packageSize: "small", customerName: "Adel Gamal", customerPhone: "+20 112 345 6789",
+    customerCity: "Tanta", customerZone: "El-Mahalla", customerAddress: "8 El-Gomhoreya St",
+    collectionAmount: "600.00", collectionMethod: "cod", flexShipFees: "110.00",
+    paymentStatus: "pending", status: "new", statusCategory: "new",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-23", maxDelivery: "2026-06-25",
+    isPrinted: false, createdAt: "2026-06-20T08:30:00Z", lastUpdate: "2026-06-20T08:30:00Z",
+    shippedAt: null, deliveredAt: null,
+    trackingNumber: "BOS-100200312", receiverName: null, receiverPhone: null,
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_012", bostaOrderId: "7284619361", novaOsNumber: 13, shopifyOrderNumber: "#1013",
+    type: "deliver", packageSize: "medium", customerName: "Dina Roshdy", customerPhone: "+20 101 456 7890",
+    customerCity: "Cairo", customerZone: "Heliopolis", customerAddress: "60 El-Merghany St",
+    collectionAmount: "1550.00", collectionMethod: "cod", flexShipFees: "65.00",
+    paymentStatus: "pending", status: "rescheduled", statusCategory: "in_progress",
+    attempts: 2, maxAttempts: 3, estimatedDelivery: "2026-06-21", maxDelivery: "2026-06-22",
+    isPrinted: true, createdAt: "2026-06-08T12:00:00Z", lastUpdate: "2026-06-20T14:00:00Z",
+    shippedAt: "2026-06-08T14:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200313", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Customer rescheduled twice - prefers morning delivery",
+  },
+  {
+    id: "shp_013", bostaOrderId: "7284619362", novaOsNumber: 15, shopifyOrderNumber: "#1015",
+    type: "deliver", packageSize: "large", customerName: "Mariam Fathi", customerPhone: "+20 100 678 9012",
+    customerCity: "Cairo", customerZone: "Zamalek", customerAddress: "14 El-Galaa St, Building C",
+    collectionAmount: "0.00", collectionMethod: "paid_online", flexShipFees: "75.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-08", maxDelivery: "2026-06-09",
+    isPrinted: true, createdAt: "2026-06-06T10:00:00Z", lastUpdate: "2026-06-09T10:00:00Z",
+    shippedAt: "2026-06-06T11:00:00Z", deliveredAt: "2026-06-09T10:00:00Z",
+    trackingNumber: "BOS-100200315", receiverName: "Mariam Fathi", receiverPhone: "+20 100 678 9012",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_014", bostaOrderId: "7284619363", novaOsNumber: 16, shopifyOrderNumber: "#1016",
+    type: "return", packageSize: "medium", customerName: "Hassan Ali", customerPhone: "+20 111 789 0123",
+    customerCity: "Giza", customerZone: "Mohandessin", customerAddress: "31 Ahmed Orabi St",
+    collectionAmount: "0.00", collectionMethod: "no_collection", flexShipFees: "70.00",
+    paymentStatus: "not_applicable", status: "return_on_way", statusCategory: "returns_on_way",
+    attempts: 3, maxAttempts: 3, estimatedDelivery: "2026-06-22", maxDelivery: "2026-06-23",
+    isPrinted: true, createdAt: "2026-06-05T09:00:00Z", lastUpdate: "2026-06-20T11:00:00Z",
+    shippedAt: "2026-06-05T10:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200316", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Wrong size - customer refused",
+  },
+  {
+    id: "shp_015", bostaOrderId: "7284619364", novaOsNumber: 17, shopifyOrderNumber: "#1017",
+    type: "deliver", packageSize: "small", customerName: "Reem Nabil", customerPhone: "+20 122 890 1234",
+    customerCity: "Alexandria", customerZone: "Mansheya", customerAddress: "22 Fouad St",
+    collectionAmount: "480.00", collectionMethod: "cod", flexShipFees: "85.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-06", maxDelivery: "2026-06-07",
+    isPrinted: true, createdAt: "2026-06-04T07:30:00Z", lastUpdate: "2026-06-07T11:30:00Z",
+    shippedAt: "2026-06-04T08:00:00Z", deliveredAt: "2026-06-07T11:30:00Z",
+    trackingNumber: "BOS-100200317", receiverName: "Reem Nabil", receiverPhone: "+20 122 890 1234",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_016", bostaOrderId: "7284619365", novaOsNumber: 18, shopifyOrderNumber: "#1018",
+    type: "deliver", packageSize: "medium", customerName: "Khaled Youssef", customerPhone: "+20 100 901 2345",
+    customerCity: "Cairo", customerZone: "Heliopolis", customerAddress: "11 El-Thawra St",
+    collectionAmount: "1200.00", collectionMethod: "cod", flexShipFees: "65.00",
+    paymentStatus: "pending", status: "heading_to_customer", statusCategory: "in_progress",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-21", maxDelivery: "2026-06-22",
+    isPrinted: true, createdAt: "2026-06-03T14:00:00Z", lastUpdate: "2026-06-20T16:00:00Z",
+    shippedAt: "2026-06-03T15:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200318", receiverName: null, receiverPhone: null,
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_017", bostaOrderId: "7284619366", novaOsNumber: 19, shopifyOrderNumber: "#1019",
+    type: "deliver", packageSize: "small", customerName: "Nabila Abdalrahman", customerPhone: "+20 101 234 5670",
+    customerCity: "Aswan", customerZone: "El-Sad", customerAddress: "5 Corniche El-Nil, Apt 8",
+    collectionAmount: "2350.00", collectionMethod: "cod", flexShipFees: "120.00",
+    paymentStatus: "pending", status: "unclear_address", statusCategory: "unclear_address",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-23", maxDelivery: "2026-06-25",
+    isPrinted: true, createdAt: "2026-06-18T10:00:00Z", lastUpdate: "2026-06-20T09:30:00Z",
+    shippedAt: "2026-06-19T07:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200319", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Address incomplete - missing building number",
+  },
+  {
+    id: "shp_018", bostaOrderId: "7284619367", novaOsNumber: 20, shopifyOrderNumber: "#1020",
+    type: "deliver", packageSize: "medium", customerName: "Jolie Shehata", customerPhone: "+20 112 678 9012",
+    customerCity: "Cairo", customerZone: "New Cairo", customerAddress: "42 Teseen St, Compound Sunrise",
+    collectionAmount: "0.00", collectionMethod: "paid_online", flexShipFees: "65.00",
+    paymentStatus: "paid", status: "fulfilled", statusCategory: "fulfilled",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-19", maxDelivery: "2026-06-20",
+    isPrinted: true, createdAt: "2026-06-17T14:00:00Z", lastUpdate: "2026-06-19T16:00:00Z",
+    shippedAt: "2026-06-18T09:00:00Z", deliveredAt: "2026-06-19T16:00:00Z",
+    trackingNumber: "BOS-100200320", receiverName: "Jolie Shehata", receiverPhone: "+20 112 678 9012",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_019", bostaOrderId: "7284619368", novaOsNumber: 21, shopifyOrderNumber: "#1021",
+    type: "deliver", packageSize: "large", customerName: "Amr Shawky", customerPhone: "+20 115 567 8901",
+    customerCity: "Cairo", customerZone: "Heliopolis", customerAddress: "5 Sharia Cleopatra, Apt 2A",
+    collectionAmount: "1400.00", collectionMethod: "cod", flexShipFees: "75.00",
+    paymentStatus: "pending", status: "delivery_failed", statusCategory: "unsuccessful",
+    attempts: 3, maxAttempts: 3, estimatedDelivery: "2026-06-18", maxDelivery: "2026-06-19",
+    isPrinted: true, createdAt: "2026-06-15T10:00:00Z", lastUpdate: "2026-06-20T08:00:00Z",
+    shippedAt: "2026-06-16T08:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200321", receiverName: null, receiverPhone: null,
+    deliveryNotes: "3 failed attempts - customer phone unreachable",
+  },
+  {
+    id: "shp_020", bostaOrderId: "7284619369", novaOsNumber: 22, shopifyOrderNumber: "#1022",
+    type: "return", packageSize: "small", customerName: "Mona El-Sayed", customerPhone: "+20 100 345 6780",
+    customerCity: "Zagazig", customerZone: "El-Zagazig Center", customerAddress: "18 Ahmed Maher St",
+    collectionAmount: "0.00", collectionMethod: "no_collection", flexShipFees: "95.00",
+    paymentStatus: "not_applicable", status: "rejected_return", statusCategory: "rejected_returns",
+    attempts: 2, maxAttempts: 3, estimatedDelivery: "2026-06-22", maxDelivery: "2026-06-23",
+    isPrinted: false, createdAt: "2026-06-12T09:00:00Z", lastUpdate: "2026-06-20T10:00:00Z",
+    shippedAt: "2026-06-13T07:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200322", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Return rejected - item damaged in transit",
+  },
+  {
+    id: "shp_021", bostaOrderId: "7284619370", novaOsNumber: 23, shopifyOrderNumber: "#1023",
+    type: "deliver", packageSize: "medium", customerName: "Tarek Mansour", customerPhone: "+20 111 456 7891",
+    customerCity: "Ismailia", customerZone: "El-Sheikh Zayed", customerAddress: "3 El-Geish St, Floor 2",
+    collectionAmount: "890.00", collectionMethod: "cod", flexShipFees: "105.00",
+    paymentStatus: "pending", status: "awaiting_action", statusCategory: "awaiting_action",
+    attempts: 2, maxAttempts: 3, estimatedDelivery: "2026-06-21", maxDelivery: "2026-06-23",
+    isPrinted: true, createdAt: "2026-06-16T11:00:00Z", lastUpdate: "2026-06-20T13:00:00Z",
+    shippedAt: "2026-06-17T08:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200323", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Customer wants to change delivery address",
+  },
+  {
+    id: "shp_022", bostaOrderId: "7284619371", novaOsNumber: 24, shopifyOrderNumber: "#1024",
+    type: "deliver", packageSize: "small", customerName: "Sherif Abdel-Nasser", customerPhone: "+20 122 567 8902",
+    customerCity: "Cairo", customerZone: "Maadi", customerAddress: "8 Road 9, Maadi Sarayat",
+    collectionAmount: "0.00", collectionMethod: "paid_online", flexShipFees: "60.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "successful",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-20", maxDelivery: "2026-06-21",
+    isPrinted: true, createdAt: "2026-06-18T16:00:00Z", lastUpdate: "2026-06-20T11:00:00Z",
+    shippedAt: "2026-06-19T07:30:00Z", deliveredAt: "2026-06-20T11:00:00Z",
+    trackingNumber: "BOS-100200324", receiverName: "Sherif Abdel-Nasser", receiverPhone: "+20 122 567 8902",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_023", bostaOrderId: "7284619372", novaOsNumber: 25, shopifyOrderNumber: "#1025",
+    type: "deliver", packageSize: "large", customerName: "Aya Mohamed", customerPhone: "+20 101 678 9013",
+    customerCity: "Tanta", customerZone: "Tanta Center", customerAddress: "22 El-Bahr St",
+    collectionAmount: "2100.00", collectionMethod: "cod", flexShipFees: "110.00",
+    paymentStatus: "pending", status: "new", statusCategory: "new",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-23", maxDelivery: "2026-06-25",
+    isPrinted: false, createdAt: "2026-06-20T14:00:00Z", lastUpdate: "2026-06-20T14:00:00Z",
+    shippedAt: null, deliveredAt: null,
+    trackingNumber: "BOS-100200325", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Handle with care - fragile items",
+  },
+  {
+    id: "shp_024", bostaOrderId: "7284619373", novaOsNumber: 26, shopifyOrderNumber: "#1026",
+    type: "deliver", packageSize: "small", customerName: "Walid Ramadan", customerPhone: "+20 115 789 0124",
+    customerCity: "Cairo", customerZone: "October City", customerAddress: "15 El-Mehwar St, Compound Palm Hills",
+    collectionAmount: "550.00", collectionMethod: "cod", flexShipFees: "70.00",
+    paymentStatus: "pending", status: "heading_to_customer", statusCategory: "in_progress",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-21", maxDelivery: "2026-06-22",
+    isPrinted: true, createdAt: "2026-06-19T11:00:00Z", lastUpdate: "2026-06-21T07:00:00Z",
+    shippedAt: "2026-06-20T08:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200326", receiverName: null, receiverPhone: null,
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_025", bostaOrderId: "7284619374", novaOsNumber: 27, shopifyOrderNumber: "#1027",
+    type: "return", packageSize: "medium", customerName: "Nadia Hosni", customerPhone: "+20 100 890 1235",
+    customerCity: "Alexandria", customerZone: "Smouha", customerAddress: "33 Victor Emanuel St",
+    collectionAmount: "0.00", collectionMethod: "no_collection", flexShipFees: "85.00",
+    paymentStatus: "not_applicable", status: "return_on_way", statusCategory: "returns_on_way",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-23", maxDelivery: "2026-06-24",
+    isPrinted: false, createdAt: "2026-06-19T16:00:00Z", lastUpdate: "2026-06-20T15:00:00Z",
+    shippedAt: "2026-06-20T09:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200327", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Color mismatch - customer returning",
+  },
+  {
+    id: "shp_026", bostaOrderId: "7284619375", novaOsNumber: 28, shopifyOrderNumber: "#1028",
+    type: "deliver", packageSize: "small", customerName: "Yasser El-Masry", customerPhone: "+20 111 012 3456",
+    customerCity: "Cairo", customerZone: "Shubra", customerAddress: "9 Rod El-Farag St",
+    collectionAmount: "750.00", collectionMethod: "cod", flexShipFees: "60.00",
+    paymentStatus: "pending", status: "unclear_address", statusCategory: "unclear_address",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-22", maxDelivery: "2026-06-24",
+    isPrinted: true, createdAt: "2026-06-19T09:00:00Z", lastUpdate: "2026-06-20T12:00:00Z",
+    shippedAt: "2026-06-19T14:00:00Z", deliveredAt: null,
+    trackingNumber: "BOS-100200328", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Building not found at given address",
+  },
+  {
+    id: "shp_027", bostaOrderId: "7284619376", novaOsNumber: 29, shopifyOrderNumber: "#1029",
+    type: "deliver", packageSize: "medium", customerName: "Salma Tarek", customerPhone: "+20 122 123 4567",
+    customerCity: "Giza", customerZone: "6th of October", customerAddress: "Mall of Arabia, Shop 215",
+    collectionAmount: "0.00", collectionMethod: "paid_online", flexShipFees: "70.00",
+    paymentStatus: "paid", status: "delivered", statusCategory: "fulfilled",
+    attempts: 1, maxAttempts: 3, estimatedDelivery: "2026-06-20", maxDelivery: "2026-06-21",
+    isPrinted: true, createdAt: "2026-06-18T08:00:00Z", lastUpdate: "2026-06-20T10:00:00Z",
+    shippedAt: "2026-06-19T06:30:00Z", deliveredAt: "2026-06-20T10:00:00Z",
+    trackingNumber: "BOS-100200329", receiverName: "Salma Tarek", receiverPhone: "+20 122 123 4567",
+    deliveryNotes: null,
+  },
+  {
+    id: "shp_028", bostaOrderId: "7284619377", novaOsNumber: 30, shopifyOrderNumber: "#1030",
+    type: "deliver", packageSize: "large", customerName: "Ibrahim Farouk", customerPhone: "+20 101 901 2346",
+    customerCity: "Mansoura", customerZone: "El-Mansoura Center", customerAddress: "7 Sharia El-Gomhoreya",
+    collectionAmount: "3000.00", collectionMethod: "cod", flexShipFees: "115.00",
+    paymentStatus: "pending", status: "new", statusCategory: "new",
+    attempts: 0, maxAttempts: 3, estimatedDelivery: "2026-06-24", maxDelivery: "2026-06-26",
+    isPrinted: false, createdAt: "2026-06-21T09:00:00Z", lastUpdate: "2026-06-21T09:00:00Z",
+    shippedAt: null, deliveredAt: null,
+    trackingNumber: "BOS-100200330", receiverName: null, receiverPhone: null,
+    deliveryNotes: "Large order - multiple boxes",
+  },
 ];
 
 // ===========================================================================

@@ -18,26 +18,45 @@ import { mockShipments } from "@/lib/mock-data";
 export default function CodPage() {
   // Compute COD metrics from shipment data
   const codMetrics = React.useMemo(() => {
-    const codShipments = mockShipments.filter((s) => parseFloat(s.codAmount) > 0);
-    const totalExpected = codShipments.reduce((sum, s) => sum + parseFloat(s.codAmount), 0);
-    const totalCollected = codShipments.reduce((sum, s) => sum + parseFloat(s.codCollected), 0);
+    const codShipments = mockShipments.filter(
+      (s) => s.collectionMethod === "cod" && parseFloat(s.collectionAmount) > 0
+    );
+    const totalExpected = codShipments.reduce(
+      (sum, s) => sum + parseFloat(s.collectionAmount),
+      0
+    );
+    const totalCollected = codShipments
+      .filter((s) => s.paymentStatus === "paid")
+      .reduce((sum, s) => sum + parseFloat(s.collectionAmount), 0);
     const outstanding = totalExpected - totalCollected;
-    const collectionRate = totalExpected > 0 ? (totalCollected / totalExpected) * 100 : 0;
+    const collectionRate =
+      totalExpected > 0 ? (totalCollected / totalExpected) * 100 : 0;
 
-    // Outstanding shipments (codCollected < codAmount)
+    // Outstanding shipments (not yet paid)
     const outstandingShipments = codShipments
-      .filter((s) => parseFloat(s.codCollected) < parseFloat(s.codAmount))
+      .filter((s) => s.paymentStatus !== "paid")
       .map((s) => ({
         ...s,
-        gap: parseFloat(s.codAmount) - parseFloat(s.codCollected),
+        gap: parseFloat(s.collectionAmount),
       }))
       .sort((a, b) => b.gap - a.gap);
 
     // Returns data
-    const returnedShipments = mockShipments.filter((s) => s.status === "returned");
+    const returnedShipments = mockShipments.filter(
+      (s) =>
+        s.statusCategory === "returns_on_way" ||
+        s.statusCategory === "rejected_returns" ||
+        s.type === "return"
+    );
     const totalReturns = returnedShipments.length;
-    const refundAmount = returnedShipments.reduce((sum, s) => sum + parseFloat(s.codAmount), 0);
-    const returnRate = mockShipments.length > 0 ? (totalReturns / mockShipments.length) * 100 : 0;
+    const refundAmount = returnedShipments.reduce(
+      (sum, s) => sum + parseFloat(s.collectionAmount),
+      0
+    );
+    const returnRate =
+      mockShipments.length > 0
+        ? (totalReturns / mockShipments.length) * 100
+        : 0;
 
     return {
       totalExpected,
@@ -93,8 +112,12 @@ export default function CodPage() {
               />
             </div>
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Collected: {formatCurrency(codMetrics.totalCollected)}</span>
-              <span>Outstanding: {formatCurrency(codMetrics.outstanding)}</span>
+              <span>
+                Collected: {formatCurrency(codMetrics.totalCollected)}
+              </span>
+              <span>
+                Outstanding: {formatCurrency(codMetrics.outstanding)}
+              </span>
             </div>
           </div>
         </CardContent>
@@ -119,7 +142,9 @@ export default function CodPage() {
       {/* Outstanding Shipments Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Outstanding COD Shipments</CardTitle>
+          <CardTitle className="text-base">
+            Outstanding COD Shipments
+          </CardTitle>
         </CardHeader>
         <CardContent>
           {codMetrics.outstandingShipments.length === 0 ? (
@@ -134,8 +159,7 @@ export default function CodPage() {
                     <TableHead>Tracking #</TableHead>
                     <TableHead>Order #</TableHead>
                     <TableHead className="text-right">Expected</TableHead>
-                    <TableHead className="text-right">Collected</TableHead>
-                    <TableHead className="text-right">Gap</TableHead>
+                    <TableHead className="text-right">Outstanding</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -145,17 +169,18 @@ export default function CodPage() {
                       <TableCell className="font-mono text-sm">
                         {s.trackingNumber}
                       </TableCell>
-                      <TableCell className="font-medium">#{s.orderNumber}</TableCell>
-                      <TableCell className="text-right">
-                        {formatCurrency(s.codAmount)}
+                      <TableCell className="font-medium">
+                        {s.shopifyOrderNumber}
                       </TableCell>
                       <TableCell className="text-right">
-                        {formatCurrency(s.codCollected)}
+                        {formatCurrency(s.collectionAmount)}
                       </TableCell>
-                      <TableCell className={cn(
-                        "text-right font-medium",
-                        "text-red-600 dark:text-red-400"
-                      )}>
+                      <TableCell
+                        className={cn(
+                          "text-right font-medium",
+                          "text-red-600 dark:text-red-400"
+                        )}
+                      >
                         {formatCurrency(s.gap)}
                       </TableCell>
                       <TableCell>
