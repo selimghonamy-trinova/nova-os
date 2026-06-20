@@ -54,5 +54,8 @@ export class DataStack extends cdk.Stack {
         },
       ],
     });
+
+    new cdk.CfnOutput(this, "DatabaseEndpoint", { value: this.database.clusterEndpoint.hostname });
+    new cdk.CfnOutput(this, "S3BucketName", { value: this.bucket.bucketName });
   }
 }
