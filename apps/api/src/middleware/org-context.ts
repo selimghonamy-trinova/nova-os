@@ -14,13 +14,20 @@ function getDb(): Database {
   return dbInstance;
 }
 
+const isDev = !process.env.AWS_LAMBDA_FUNCTION_NAME;
+
 export const orgContextMiddleware: MiddlewareHandler<DbEnv> = async (c, next) => {
   const db = getDb();
   const claims = c.get("claims");
 
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`SET LOCAL app.current_org = ${claims.orgId}`);
-    c.set("db", tx as unknown as Database);
+  if (isDev) {
+    c.set("db", db);
     await next();
-  });
+  } else {
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL app.current_org = ${claims.orgId}`);
+      c.set("db", tx as unknown as Database);
+      await next();
+    });
+  }
 };

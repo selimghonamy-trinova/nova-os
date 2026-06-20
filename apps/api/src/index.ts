@@ -1,6 +1,8 @@
 import { Hono } from "hono";
+import { cors } from "hono/cors";
 import { handle } from "hono/aws-lambda";
 import { authMiddleware, type HonoEnv } from "@nova-os/auth";
+import { devAuthMiddleware } from "./middleware/dev-auth.js";
 import type { Database } from "@nova-os/db";
 import { orgContextMiddleware } from "./middleware/org-context.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -20,11 +22,20 @@ import {
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
 
+const isDev = !process.env.AWS_LAMBDA_FUNCTION_NAME;
+
 const app = new Hono<Env>();
 
 app.onError(errorHandler);
 
-app.use("/api/*", authMiddleware);
+if (isDev) {
+  app.use(
+    "/api/*",
+    cors({ origin: "http://localhost:3000", credentials: true })
+  );
+}
+
+app.use("/api/*", isDev ? devAuthMiddleware : authMiddleware);
 app.use("/api/*", orgContextMiddleware);
 
 app.route("/api/orders", ordersRoutes);

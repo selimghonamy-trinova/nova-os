@@ -21,6 +21,7 @@
     "@nova-os/db": "workspace:*",
     "@nova-os/shared": "workspace:*",
     "@nova-os/shopify": "workspace:*",
+    "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
     "hono": "^4.7.0",
     "postgres": "^3.4.5",
@@ -29,7 +30,7 @@
   "devDependencies": {
     "@types/node": "^26.0.0",
     "esbuild": "^0.25.0",
-    "tsx": "^4.19.0",
+    "tsx": "^4.22.4",
     "vitest": "^4.1.9"
   }
 }
