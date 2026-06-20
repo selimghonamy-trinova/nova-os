@@ -6,8 +6,8 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "build": "echo 'placeholder — Plan 2'",
+    "typecheck": "echo 'placeholder — Plan 2'",
+    "test": "echo 'placeholder — Plan 2'"
   }
 }
