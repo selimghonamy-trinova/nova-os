@@ -9,5 +9,11 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@nova-os/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^1.6.1"
   }
 }
