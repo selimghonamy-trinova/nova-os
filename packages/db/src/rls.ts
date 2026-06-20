@@ -1,4 +1,5 @@
-import { sql, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { sql } from "drizzle-orm";
+import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 export async function setOrgContext(
   db: PostgresJsDatabase,
