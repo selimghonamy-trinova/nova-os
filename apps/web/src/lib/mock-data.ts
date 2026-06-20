@@ -1462,3 +1462,173 @@ export const netProfitTrendData = days7.map((d, i) => ({
   date: d.label,
   profit: [850, -200, 1200, 580, -350, 900, -430][i],
 }));
+
+// ===========================================================================
+// Campaign → Product Mapping mock data
+// ===========================================================================
+
+export interface MockCampaignMapping {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  productId: string;
+  productTitle: string;
+}
+
+export const MOCK_CAMPAIGN_MAPPINGS: MockCampaignMapping[] = [
+  { id: "map-1", campaignId: "c1", campaignName: "Summer Collection - Conversions", productId: "p1", productTitle: "Classic Cotton T-Shirt" },
+  { id: "map-2", campaignId: "c1", campaignName: "Summer Collection - Conversions", productId: "p4", productTitle: "Slim Fit Chinos" },
+  { id: "map-3", campaignId: "c2", campaignName: "Ramadan Sale - Traffic", productId: "p3", productTitle: "Leather Crossbody Bag" },
+  { id: "map-4", campaignId: "c3", campaignName: "New Arrivals - Reach", productId: "p2", productTitle: "Summer Linen Dress" },
+  { id: "map-5", campaignId: "c3", campaignName: "New Arrivals - Reach", productId: "p6", productTitle: "Canvas Sneakers" },
+];
+
+// ===========================================================================
+// Product-level attributed ad spend (derived from campaign mappings)
+// ===========================================================================
+
+export interface ProductAdAttribution {
+  productId: string;
+  attributedSpend: number;
+  ordersWithProduct: number;
+}
+
+/**
+ * Pre-computed ad attribution per product.
+ * Products with campaign mappings get spend split equally among mapped products.
+ * c1 (6200 spend) → p1 + p4 → 3100 each
+ * c2 (4800 spend) → p3 → 4800
+ * c3 (3500 spend) → p2 + p6 → 1750 each
+ */
+export const MOCK_PRODUCT_AD_ATTRIBUTION: ProductAdAttribution[] = [
+  { productId: "p1", attributedSpend: 3100, ordersWithProduct: 342 },
+  { productId: "p2", attributedSpend: 1750, ordersWithProduct: 186 },
+  { productId: "p3", attributedSpend: 4800, ordersWithProduct: 124 },
+  { productId: "p4", attributedSpend: 3100, ordersWithProduct: 98 },
+  { productId: "p6", attributedSpend: 1750, ordersWithProduct: 76 },
+];
+
+// ===========================================================================
+// Sync Monitoring mock data
+// ===========================================================================
+
+export interface MockSyncLog {
+  id: string;
+  source: "shopify" | "bosta" | "meta";
+  syncType: "webhook" | "poll" | "backfill";
+  status: "completed" | "failed" | "in_progress";
+  recordsProcessed: number;
+  errorMessage: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  duration: string;
+}
+
+function generateSyncLogs(): MockSyncLog[] {
+  const now = new Date("2026-06-21T14:35:00Z");
+  const logs: MockSyncLog[] = [];
+  let id = 1;
+
+  // Shopify webhooks — sporadic throughout the day
+  const shopifyWebhookTimes = [
+    0, 3, 8, 15, 22, 35, 48, 62, 78, 95, 110, 135, 160, 190, 220, 280, 340, 420, 510, 620, 740, 880, 1020, 1200, 1380,
+  ];
+  for (const minAgo of shopifyWebhookTimes) {
+    const startedAt = new Date(now.getTime() - minAgo * 60_000);
+    const isRecent = minAgo < 5;
+    logs.push({
+      id: `sync-${id++}`,
+      source: "shopify",
+      syncType: "webhook",
+      status: isRecent ? "in_progress" : "completed",
+      recordsProcessed: isRecent ? 0 : 1,
+      errorMessage: null,
+      startedAt: startedAt.toISOString(),
+      completedAt: isRecent ? null : new Date(startedAt.getTime() + Math.floor(Math.random() * 200 + 30)).toISOString(),
+      duration: isRecent ? "—" : `${(Math.random() * 0.15 + 0.03).toFixed(0)}ms`,
+    });
+  }
+
+  // Bosta polls — every 15 min
+  for (let i = 0; i < 96; i++) {
+    const minAgo = i * 15;
+    if (minAgo > 1440) break; // 24 hours
+    const startedAt = new Date(now.getTime() - minAgo * 60_000);
+    const failed = i === 5; // one failure 75 min ago
+    logs.push({
+      id: `sync-${id++}`,
+      source: "bosta",
+      syncType: "poll",
+      status: failed ? "failed" : "completed",
+      recordsProcessed: failed ? 0 : Math.floor(Math.random() * 30 + 5),
+      errorMessage: failed ? "Connection timeout after 30s" : null,
+      startedAt: startedAt.toISOString(),
+      completedAt: new Date(startedAt.getTime() + (failed ? 30000 : Math.floor(Math.random() * 2000 + 800))).toISOString(),
+      duration: failed ? "30.0s" : `${(Math.random() * 2.0 + 0.8).toFixed(1)}s`,
+    });
+  }
+
+  // Meta polls — every 15 min
+  for (let i = 0; i < 96; i++) {
+    const minAgo = i * 15 + 7; // offset from bosta by 7 min
+    if (minAgo > 1440) break;
+    const startedAt = new Date(now.getTime() - minAgo * 60_000);
+    const failed = i === 3; // one failure ~52 min ago
+    const rateLimited = i === 8; // rate limited ~127 min ago
+    const isFail = failed || rateLimited;
+    logs.push({
+      id: `sync-${id++}`,
+      source: "meta",
+      syncType: "poll",
+      status: isFail ? "failed" : "completed",
+      recordsProcessed: isFail ? 0 : Math.floor(Math.random() * 15 + 2),
+      errorMessage: failed ? "API authentication expired" : rateLimited ? "Rate limit exceeded (429)" : null,
+      startedAt: startedAt.toISOString(),
+      completedAt: new Date(startedAt.getTime() + (isFail ? 3100 : Math.floor(Math.random() * 3000 + 1200))).toISOString(),
+      duration: isFail ? "3.1s" : `${(Math.random() * 2.5 + 1.2).toFixed(1)}s`,
+    });
+  }
+
+  // Nightly backfills (one per source at ~02:00)
+  const backfillTime = new Date("2026-06-21T02:00:00Z");
+  logs.push({
+    id: `sync-${id++}`,
+    source: "shopify",
+    syncType: "backfill",
+    status: "completed",
+    recordsProcessed: 847,
+    errorMessage: null,
+    startedAt: backfillTime.toISOString(),
+    completedAt: new Date(backfillTime.getTime() + 45_000).toISOString(),
+    duration: "45.0s",
+  });
+  logs.push({
+    id: `sync-${id++}`,
+    source: "bosta",
+    syncType: "backfill",
+    status: "completed",
+    recordsProcessed: 156,
+    errorMessage: null,
+    startedAt: new Date(backfillTime.getTime() + 60_000).toISOString(),
+    completedAt: new Date(backfillTime.getTime() + 82_000).toISOString(),
+    duration: "22.0s",
+  });
+  logs.push({
+    id: `sync-${id++}`,
+    source: "meta",
+    syncType: "backfill",
+    status: "completed",
+    recordsProcessed: 312,
+    errorMessage: null,
+    startedAt: new Date(backfillTime.getTime() + 120_000).toISOString(),
+    completedAt: new Date(backfillTime.getTime() + 158_000).toISOString(),
+    duration: "38.0s",
+  });
+
+  // Sort by startedAt desc
+  logs.sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
+
+  return logs;
+}
+
+export const MOCK_SYNC_LOGS: MockSyncLog[] = generateSyncLogs();
