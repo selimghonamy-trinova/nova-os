@@ -6,8 +6,30 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --outfile=dist/index.js --format=esm --external:@aws-sdk/*",
+    "dev": "tsx watch src/dev.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.800.0",
+    "@aws-sdk/client-secrets-manager": "^3.800.0",
+    "@aws-sdk/s3-request-presigner": "^3.800.0",
+    "@hono/node-server": "^2.0.0",
+    "@nova-os/auth": "workspace:*",
+    "@nova-os/bosta": "workspace:*",
+    "@nova-os/db": "workspace:*",
+    "@nova-os/shared": "workspace:*",
+    "@nova-os/shopify": "workspace:*",
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.7.0",
+    "postgres": "^3.4.5",
+    "zod": "^3.25.67"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.0",
+    "vitest": "^4.1.9"
   }
 }
