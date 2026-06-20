@@ -1,4 +1,4 @@
-import { pgTable, uuid, numeric, date } from "drizzle-orm/pg-core";
+import { pgTable, uuid, numeric, date, timestamp } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations.js";
 import { variants } from "./variants.js";
 
@@ -14,4 +14,5 @@ export const costInputs = pgTable("cost_inputs", {
   shippingCost: numeric("shipping_cost", { precision: 12, scale: 2 }).notNull().default("0"),
   packagingCost: numeric("packaging_cost", { precision: 12, scale: 2 }).notNull().default("0"),
   effectiveDate: date("effective_date").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

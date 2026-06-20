@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp, bigint, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations.js";
 
 export const products = pgTable(
