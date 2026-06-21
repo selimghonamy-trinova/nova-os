@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Building2, Check, Pencil, X } from "lucide-react";
+import { Building2, Check, Pencil, X, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,20 +12,89 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useOrg } from "@/lib/hooks/use-settings";
+import { formatRelativeDate } from "@/lib/utils";
 
 export default function SettingsOrgPage() {
-  const [orgName, setOrgName] = React.useState("Azalee");
+  const { data: org, isLoading, isError, error } = useOrg();
+
+  const orgName = org?.name ?? org?.orgName ?? "—";
   const [editing, setEditing] = React.useState(false);
-  const [draft, setDraft] = React.useState(orgName);
+  const [draft, setDraft] = React.useState("");
+  const [localName, setLocalName] = React.useState<string | null>(null);
+
+  // Sync local name when org loads
+  React.useEffect(() => {
+    if (org && localName === null) {
+      setLocalName(org.name ?? org.orgName ?? "");
+    }
+  }, [org, localName]);
+
+  const displayName = localName ?? orgName;
 
   function save() {
-    setOrgName(draft);
+    setLocalName(draft);
     setEditing(false);
   }
 
   function cancel() {
-    setDraft(orgName);
+    setDraft(displayName);
     setEditing(false);
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Organization</h1>
+          <p className="text-muted-foreground text-sm">
+            Manage your organization settings.
+          </p>
+        </div>
+        <Card className="max-w-xl">
+          <CardHeader>
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-10 w-10 rounded-lg" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-5 w-32" />
+                <Skeleton className="h-3 w-48" />
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <Skeleton className="h-3 w-20" />
+                  <Skeleton className="h-5 w-24" />
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Organization</h1>
+          <p className="text-muted-foreground text-sm">
+            Manage your organization settings.
+          </p>
+        </div>
+        <Card className="max-w-xl">
+          <CardContent className="p-6">
+            <p className="text-sm text-destructive">
+              Failed to load organization data: {error?.message ?? "Unknown error"}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -65,13 +134,13 @@ export default function SettingsOrgPage() {
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
-                  <CardTitle className="text-base">{orgName}</CardTitle>
+                  <CardTitle className="text-base">{displayName}</CardTitle>
                   <Button
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
                     onClick={() => {
-                      setDraft(orgName);
+                      setDraft(displayName);
                       setEditing(true);
                     }}
                   >
@@ -80,7 +149,7 @@ export default function SettingsOrgPage() {
                 </div>
               )}
               <CardDescription className="text-xs mt-0.5">
-                Organization ID: mock-org-id
+                Organization ID: {org?.id ?? org?.orgId ?? "—"}
               </CardDescription>
             </div>
           </div>
@@ -90,21 +159,37 @@ export default function SettingsOrgPage() {
             <div>
               <dt className="text-muted-foreground">Status</dt>
               <dd className="mt-1">
-                <Badge variant="success">Active</Badge>
+                <Badge variant={org?.status === "active" ? "success" : "secondary"}>
+                  {org?.status
+                    ? String(org.status).charAt(0).toUpperCase() + String(org.status).slice(1)
+                    : "Active"}
+                </Badge>
               </dd>
             </div>
             <div>
               <dt className="text-muted-foreground">Created</dt>
-              <dd className="mt-1 font-medium">Jan 15, 2025</dd>
+              <dd className="mt-1 font-medium">
+                {org?.createdAt
+                  ? new Date(org.createdAt).toLocaleDateString("en-EG", {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })
+                  : "—"}
+              </dd>
             </div>
-            <div>
-              <dt className="text-muted-foreground">Plan</dt>
-              <dd className="mt-1 font-medium">Growth</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Team Members</dt>
-              <dd className="mt-1 font-medium">4</dd>
-            </div>
+            {org?.plan && (
+              <div>
+                <dt className="text-muted-foreground">Plan</dt>
+                <dd className="mt-1 font-medium">{org.plan}</dd>
+              </div>
+            )}
+            {org?.teamMembers !== undefined && (
+              <div>
+                <dt className="text-muted-foreground">Team Members</dt>
+                <dd className="mt-1 font-medium">{org.teamMembers}</dd>
+              </div>
+            )}
           </dl>
         </CardContent>
       </Card>

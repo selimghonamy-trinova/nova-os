@@ -2,14 +2,12 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { subDays } from "date-fns";
+import { subDays, format } from "date-fns";
 import {
   AreaChart,
   Area,
   BarChart,
   Bar,
-  LineChart,
-  Line,
   PieChart,
   Pie,
   Cell,
@@ -27,26 +25,43 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { KpiCard } from "@/components/common/kpi-card";
 import { DateRangePicker } from "@/components/common/date-range-picker";
-import {
-  dashboardKpis,
-  revenueAdSpendData,
-  ordersChartData,
-  roasChartData,
-  topCampaigns,
-  shippingData,
-  codCollectionRate,
-  waterfallData,
-} from "@/lib/mock-data";
+import { useAnalyticsOverview } from "@/lib/hooks/use-analytics";
+import { usePnl } from "@/lib/hooks/use-finance";
+import { formatCurrency } from "@/lib/utils";
+
+// ---------------------------------------------------------------------------
+// Shipping donut color map
+// ---------------------------------------------------------------------------
+
+const SHIPPING_COLORS: Record<string, string> = {
+  delivered: "#22c55e",
+  in_transit: "#6366f1",
+  out_for_delivery: "#3b82f6",
+  returned: "#ef4444",
+  pending: "#f59e0b",
+  cancelled: "#9ca3af",
+};
+
+function shippingColor(status: string) {
+  return SHIPPING_COLORS[status] ?? "#9ca3af";
+}
 
 // ---------------------------------------------------------------------------
 // Waterfall helpers
 // ---------------------------------------------------------------------------
 
-function buildWaterfallBars() {
+interface WaterfallEntry {
+  name: string;
+  value: number;
+  type: "positive" | "negative" | "total";
+}
+
+function buildWaterfallBars(entries: WaterfallEntry[]) {
   let running = 0;
-  return waterfallData.map((d) => {
+  return entries.map((d) => {
     if (d.type === "total") {
       return { ...d, base: 0, bar: d.value };
     }
@@ -55,12 +70,9 @@ function buildWaterfallBars() {
     if (d.type === "negative") {
       return { ...d, base: running, bar: Math.abs(d.value) };
     }
-    // positive
     return { ...d, base, bar: d.value };
   });
 }
-
-const waterfallBars = buildWaterfallBars();
 
 function waterfallColor(type: string) {
   if (type === "positive") return "#22c55e";
@@ -75,11 +87,135 @@ function waterfallColor(type: string) {
 export default function AnalyticsPage() {
   const today = new Date();
   const [range, setRange] = React.useState({
-    from: subDays(today, 6).toISOString(),
+    from: subDays(today, 29).toISOString(),
     to: today.toISOString(),
   });
 
-  const shippingTotal = shippingData.reduce((s, d) => s + d.value, 0);
+  const params = {
+    from: format(new Date(range.from), "yyyy-MM-dd"),
+    to: format(new Date(range.to), "yyyy-MM-dd"),
+  };
+
+  const { data, isLoading, error } = useAnalyticsOverview(params);
+  const { data: pnlData, isLoading: pnlLoading } = usePnl(params);
+
+  // --- Derived data ---
+
+  const kpis = data?.kpis;
+
+  // Revenue chart from daily array
+  const revenueChartData = React.useMemo(
+    () =>
+      (data?.daily ?? []).map((d: any) => ({
+        date: d.date,
+        revenue: Number(d.revenue),
+      })),
+    [data?.daily],
+  );
+
+  // Orders stacked bar from daily array
+  const ordersChartData = React.useMemo(
+    () =>
+      (data?.daily ?? []).map((d: any) => ({
+        date: d.date,
+        fulfilled: Number(d.fulfilled),
+        unfulfilled: Number(d.unfulfilled),
+        partial: Number(d.partial),
+      })),
+    [data?.daily],
+  );
+
+  // Shipping donut from shipping array
+  const shippingData = React.useMemo(
+    () =>
+      (data?.shipping ?? []).map((s: any) => ({
+        name: s.status,
+        value: Number(s.count),
+        color: shippingColor(s.status),
+      })),
+    [data?.shipping],
+  );
+
+  const shippingTotal = shippingData.reduce(
+    (sum: number, d: any) => sum + d.value,
+    0,
+  );
+
+  // COD from shipping array
+  const codStats = React.useMemo(() => {
+    let expected = 0;
+    let collected = 0;
+    for (const s of data?.shipping ?? []) {
+      expected += Number(s.codExpected ?? 0);
+      collected += Number(s.codCollected ?? 0);
+    }
+    const rate = expected > 0 ? Math.round((collected / expected) * 100) : 0;
+    return { expected, collected, rate };
+  }, [data?.shipping]);
+
+  // P&L waterfall from usePnl
+  const waterfallEntries = React.useMemo<WaterfallEntry[]>(() => {
+    if (!pnlData) return [];
+    return [
+      { name: "Revenue", value: Number(pnlData.revenue?.netRevenue ?? 0), type: "positive" },
+      { name: "COGS", value: -Number(pnlData.cogs?.total ?? 0), type: "negative" },
+      { name: "Marketing", value: -Number(pnlData.marketing?.total ?? 0), type: "negative" },
+      { name: "Operating", value: -Number(pnlData.operating?.total ?? 0), type: "negative" },
+      { name: "Net Profit", value: Number(pnlData.netProfit ?? 0), type: "total" },
+    ];
+  }, [pnlData]);
+
+  const waterfallBars = React.useMemo(
+    () => buildWaterfallBars(waterfallEntries),
+    [waterfallEntries],
+  );
+
+  // --- Loading state ---
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
+          <DateRangePicker from={range.from} to={range.to} onChange={setRange} />
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <Skeleton className="h-80 lg:col-span-3" />
+          <Skeleton className="h-80 lg:col-span-2" />
+        </div>
+      </div>
+    );
+  }
+
+  // --- Error state ---
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
+          <DateRangePicker from={range.from} to={range.to} onChange={setRange} />
+        </div>
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12">
+            <p className="text-sm text-destructive">
+              Failed to load analytics data. Please try again later.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -89,43 +225,41 @@ export default function AnalyticsPage() {
         <DateRangePicker from={range.from} to={range.to} onChange={setRange} />
       </div>
 
-      {/* KPI Row 1 */}
+      {/* KPI Row 1 — 3 cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {dashboardKpis.row1.map((kpi) => (
-          <KpiCard
-            key={kpi.title}
-            title={kpi.title}
-            value={kpi.value}
-            change={kpi.change}
-            trend={kpi.trend}
-          />
-        ))}
+        <KpiCard
+          title="Total Revenue"
+          value={formatCurrency(Number(kpis.totalRevenue))}
+        />
+        <KpiCard
+          title="Total Orders"
+          value={String(kpis.totalOrders)}
+        />
+        <KpiCard
+          title="Avg Order Value"
+          value={formatCurrency(Number(kpis.avgOrderValue))}
+        />
       </div>
 
-      {/* KPI Row 2 */}
+      {/* KPI Row 2 — 4 cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {dashboardKpis.row2.map((kpi) => (
-          <KpiCard
-            key={kpi.title}
-            title={kpi.title}
-            value={kpi.value}
-            change={kpi.change}
-            trend={kpi.trend}
-          />
-        ))}
+        <KpiCard title="Paid Orders" value={String(kpis.paidOrders)} />
+        <KpiCard title="Pending Orders" value={String(kpis.pendingOrders)} />
+        <KpiCard title="Unique Customers" value={String(kpis.uniqueCustomers)} />
+        <KpiCard title="Return Rate" value={`${kpis.returnRate}%`} />
       </div>
 
       {/* Charts Row 1 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        {/* Revenue & Ad Spend (60%) */}
+        {/* Revenue chart (60%) */}
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle className="text-base">Revenue &amp; Ad Spend</CardTitle>
+            <CardTitle className="text-base">Revenue</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={revenueAdSpendData}>
+                <AreaChart data={revenueChartData}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
                   <XAxis dataKey="date" tick={{ fontSize: 12 }} className="text-muted-foreground" />
                   <YAxis tick={{ fontSize: 12 }} className="text-muted-foreground" />
@@ -148,22 +282,13 @@ export default function AnalyticsPage() {
                     fillOpacity={0.15}
                     strokeWidth={2}
                   />
-                  <Line
-                    type="monotone"
-                    dataKey="adSpend"
-                    name="Ad Spend"
-                    stroke="#f59e0b"
-                    strokeDasharray="5 5"
-                    strokeWidth={2}
-                    dot={false}
-                  />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </CardContent>
         </Card>
 
-        {/* Orders (40%) */}
+        {/* Orders stacked bar (40%) */}
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle className="text-base">Orders</CardTitle>
@@ -196,7 +321,7 @@ export default function AnalyticsPage() {
 
       {/* Charts Row 2 */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Meta Ads Performance */}
+        {/* Meta Ads — Empty state */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-base">Meta Ads Performance</CardTitle>
@@ -207,56 +332,17 @@ export default function AnalyticsPage() {
               View all campaigns <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={roasChartData}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis dataKey="date" tick={{ fontSize: 12 }} />
-                  <YAxis tick={{ fontSize: 12 }} domain={[0, 6]} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--popover))",
-                      borderColor: "hsl(var(--border))",
-                      borderRadius: 8,
-                      fontSize: 12,
-                    }}
-                    formatter={(value: number) => [`${value.toFixed(1)}x`, "ROAS"]}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="roas"
-                    name="ROAS"
-                    stroke="#6366f1"
-                    strokeWidth={2}
-                    dot={{ r: 3 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Top campaigns mini table */}
-            <div className="rounded-md border">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-left text-muted-foreground">
-                    <th className="px-3 py-2 font-medium">Campaign</th>
-                    <th className="px-3 py-2 font-medium text-right">Spend</th>
-                    <th className="px-3 py-2 font-medium text-right">ROAS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {topCampaigns.map((c) => (
-                    <tr key={c.name} className="border-b last:border-0">
-                      <td className="px-3 py-2 truncate max-w-[180px]">{c.name}</td>
-                      <td className="px-3 py-2 text-right">EGP {c.spend.toLocaleString()}</td>
-                      <td className="px-3 py-2 text-right font-medium text-green-600 dark:text-green-400">
-                        {c.roas.toFixed(1)}x
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <CardContent>
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <p className="text-sm text-muted-foreground">
+                Connect Meta Ads to see campaign data
+              </p>
+              <Link
+                href="/settings/integrations"
+                className="mt-2 text-sm text-primary hover:underline"
+              >
+                Go to Settings &gt; Integrations
+              </Link>
             </div>
           </CardContent>
         </Card>
@@ -286,7 +372,7 @@ export default function AnalyticsPage() {
                     dataKey="value"
                     nameKey="name"
                   >
-                    {shippingData.map((entry) => (
+                    {shippingData.map((entry: any) => (
                       <Cell key={entry.name} fill={entry.color} />
                     ))}
                   </Pie>
@@ -323,7 +409,7 @@ export default function AnalyticsPage() {
 
             {/* Legend */}
             <div className="flex flex-wrap justify-center gap-4 text-sm">
-              {shippingData.map((d) => (
+              {shippingData.map((d: any) => (
                 <div key={d.name} className="flex items-center gap-1.5">
                   <span
                     className="h-2.5 w-2.5 rounded-full"
@@ -339,12 +425,12 @@ export default function AnalyticsPage() {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">COD Collection</span>
-                <span className="font-medium">{codCollectionRate}%</span>
+                <span className="font-medium">{codStats.rate}%</span>
               </div>
               <div className="h-2 w-full rounded-full bg-muted">
                 <div
                   className="h-full rounded-full bg-primary transition-all"
-                  style={{ width: `${codCollectionRate}%` }}
+                  style={{ width: `${codStats.rate}%` }}
                 />
               </div>
             </div>
@@ -364,35 +450,43 @@ export default function AnalyticsPage() {
           </Link>
         </CardHeader>
         <CardContent>
-          <div className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={waterfallBars} barCategoryGap="20%">
-                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--popover))",
-                    borderColor: "hsl(var(--border))",
-                    borderRadius: 8,
-                    fontSize: 12,
-                  }}
-                  formatter={(value: number, name: string) => {
-                    if (name === "base") return [null, null];
-                    return [`EGP ${value.toLocaleString()}`, "Amount"];
-                  }}
-                />
-                {/* Invisible base bar */}
-                <Bar dataKey="base" stackId="waterfall" fill="transparent" />
-                {/* Visible value bar */}
-                <Bar dataKey="bar" stackId="waterfall" radius={[4, 4, 0, 0]}>
-                  {waterfallBars.map((entry, index) => (
-                    <Cell key={index} fill={waterfallColor(entry.type)} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {pnlLoading ? (
+            <Skeleton className="h-80 w-full" />
+          ) : waterfallBars.length > 0 ? (
+            <div className="h-80">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={waterfallBars} barCategoryGap="20%">
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 12 }} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "hsl(var(--popover))",
+                      borderColor: "hsl(var(--border))",
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                    formatter={(value: number, name: string) => {
+                      if (name === "base") return [null, null];
+                      return [`EGP ${value.toLocaleString()}`, "Amount"];
+                    }}
+                  />
+                  {/* Invisible base bar */}
+                  <Bar dataKey="base" stackId="waterfall" fill="transparent" />
+                  {/* Visible value bar */}
+                  <Bar dataKey="bar" stackId="waterfall" radius={[4, 4, 0, 0]}>
+                    {waterfallBars.map((entry, index) => (
+                      <Cell key={index} fill={waterfallColor(entry.type)} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-sm text-muted-foreground">No P&amp;L data available</p>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

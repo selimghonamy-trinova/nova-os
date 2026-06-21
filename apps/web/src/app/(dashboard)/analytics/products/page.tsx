@@ -17,59 +17,24 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  productsData,
-  MOCK_PRODUCT_AD_ATTRIBUTION,
-  type Product,
-} from "@/lib/mock-data";
-import { cn, formatCurrency } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/common/empty-state";
+import { cn, formatCurrency, formatNumber } from "@/lib/utils";
+import { useAnalyticsProducts } from "@/lib/hooks/use-analytics";
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Types
 // ---------------------------------------------------------------------------
 
-interface ProductWithCAC extends Product {
-  attributedSpend: number | null;
-  cac: number | null;
-  roas: number | null;
+interface ProductRow {
+  title: string;
+  sku: string;
+  unitsSold: number;
+  revenue: number;
+  orderCount: number;
 }
 
-function buildProductsWithCAC(): ProductWithCAC[] {
-  return productsData.map((p) => {
-    const attribution = MOCK_PRODUCT_AD_ATTRIBUTION.find((a) => a.productId === p.id);
-    if (!attribution) {
-      return { ...p, attributedSpend: null, cac: null, roas: null };
-    }
-    const cac =
-      attribution.ordersWithProduct > 0
-        ? attribution.attributedSpend / attribution.ordersWithProduct
-        : null;
-    const roas =
-      attribution.attributedSpend > 0
-        ? p.revenue / attribution.attributedSpend
-        : null;
-    return {
-      ...p,
-      attributedSpend: attribution.attributedSpend,
-      cac,
-      roas,
-    };
-  });
-}
-
-type SortKey = "unitsSold" | "revenue" | "cogs" | "grossMargin" | "returnRate" | "attributedSpend" | "cac" | "roas";
-
-function marginColor(margin: number) {
-  if (margin >= 40) return "text-green-600 dark:text-green-400";
-  if (margin >= 20) return "text-yellow-600 dark:text-yellow-400";
-  return "text-red-600 dark:text-red-400";
-}
-
-function roasColor(roas: number) {
-  if (roas >= 3) return "text-green-600 dark:text-green-400";
-  if (roas >= 1) return "text-yellow-600 dark:text-yellow-400";
-  return "text-red-600 dark:text-red-400";
-}
+type SortKey = "unitsSold" | "revenue" | "orderCount";
 
 // ---------------------------------------------------------------------------
 // Page
@@ -79,7 +44,29 @@ export default function ProductsPage() {
   const [sortKey, setSortKey] = React.useState<SortKey>("unitsSold");
   const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
 
-  const enrichedProducts = React.useMemo(() => buildProductsWithCAC(), []);
+  // Default date range: last 30 days
+  const dateParams = React.useMemo(() => {
+    const to = new Date();
+    const from = new Date();
+    from.setDate(from.getDate() - 30);
+    return {
+      from: from.toISOString().split("T")[0],
+      to: to.toISOString().split("T")[0],
+    };
+  }, []);
+
+  const { data, isLoading, error } = useAnalyticsProducts(dateParams);
+
+  const products: ProductRow[] = React.useMemo(() => {
+    if (!data?.data) return [];
+    return (data.data as any[]).map((p: any) => ({
+      title: p.title,
+      sku: p.sku,
+      unitsSold: Number(p.unitsSold),
+      revenue: Number(p.revenue),
+      orderCount: Number(p.orderCount),
+    }));
+  }, [data]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -90,20 +77,22 @@ export default function ProductsPage() {
     }
   }
 
-  const sorted = [...enrichedProducts].sort((a, b) => {
-    const aVal = a[sortKey] ?? -Infinity;
-    const bVal = b[sortKey] ?? -Infinity;
-    const diff = (aVal as number) - (bVal as number);
-    return sortDir === "asc" ? diff : -diff;
-  });
+  const sorted = React.useMemo(() => {
+    return [...products].sort((a, b) => {
+      const diff = a[sortKey] - b[sortKey];
+      return sortDir === "asc" ? diff : -diff;
+    });
+  }, [products, sortKey, sortDir]);
 
   // Top 3 by units sold
-  const bestSellerIds = new Set(
-    [...enrichedProducts]
-      .sort((a, b) => b.unitsSold - a.unitsSold)
-      .slice(0, 3)
-      .map((p) => p.id)
-  );
+  const bestSellerSkus = React.useMemo(() => {
+    return new Set(
+      [...products]
+        .sort((a, b) => b.unitsSold - a.unitsSold)
+        .slice(0, 3)
+        .map((p) => p.sku)
+    );
+  }, [products]);
 
   function SortableHead({ label, column }: { label: string; column: SortKey }) {
     return (
@@ -115,6 +104,14 @@ export default function ProductsPage() {
           {label}
           <ArrowUpDown className={cn("h-3.5 w-3.5", sortKey === column ? "text-foreground" : "text-muted-foreground/40")} />
         </span>
+      </TableHead>
+    );
+  }
+
+  function NonSortableHead({ label }: { label: string }) {
+    return (
+      <TableHead className="text-right">
+        <span className="text-muted-foreground/60">{label}</span>
       </TableHead>
     );
   }
@@ -136,80 +133,121 @@ export default function ProductsPage() {
         </div>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">All Products</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Product</TableHead>
-                <SortableHead label="Units Sold" column="unitsSold" />
-                <SortableHead label="Revenue" column="revenue" />
-                <SortableHead label="COGS" column="cogs" />
-                <SortableHead label="Ad Spend" column="attributedSpend" />
-                <SortableHead label="CAC" column="cac" />
-                <SortableHead label="Gross Margin" column="grossMargin" />
-                <SortableHead label="ROAS" column="roas" />
-                <SortableHead label="Return Rate" column="returnRate" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sorted.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell className="font-medium">
-                    <span className="flex items-center gap-2">
-                      {p.name}
-                      {bestSellerIds.has(p.id) && (
-                        <Badge variant="default" className="text-[10px] px-1.5 py-0">
-                          Best Seller
-                        </Badge>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right">{p.unitsSold}</TableCell>
-                  <TableCell className="text-right">
-                    {formatCurrency(p.revenue)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {formatCurrency(p.cogs)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {p.attributedSpend !== null ? (
-                      formatCurrency(p.attributedSpend)
-                    ) : (
-                      <span className="text-muted-foreground">&mdash;</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {p.cac !== null ? (
-                      formatCurrency(p.cac)
-                    ) : (
-                      <span className="text-muted-foreground">&mdash;</span>
-                    )}
-                  </TableCell>
-                  <TableCell className={cn("text-right font-medium", marginColor(p.grossMargin))}>
-                    {p.grossMargin.toFixed(1)}%
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {p.roas !== null ? (
-                      <span className={cn("font-medium", roasColor(p.roas))}>
-                        {p.roas.toFixed(1)}x
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">&mdash;</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {p.returnRate.toFixed(1)}%
-                  </TableCell>
-                </TableRow>
+      {/* Loading state */}
+      {isLoading && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">All Products</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="flex items-center gap-4">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-4 w-16" />
+                </div>
               ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Error state */}
+      {error && !isLoading && (
+        <Card>
+          <CardContent className="py-10">
+            <EmptyState
+              title="Failed to load products"
+              description={error.message || "Something went wrong. Please try again."}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Empty state */}
+      {!isLoading && !error && products.length === 0 && (
+        <Card>
+          <CardContent className="py-10">
+            <EmptyState
+              title="No product data"
+              description="No product performance data is available for the selected date range."
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Data table */}
+      {!isLoading && !error && products.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">All Products</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Product</TableHead>
+                  <TableHead>SKU</TableHead>
+                  <SortableHead label="Units Sold" column="unitsSold" />
+                  <SortableHead label="Revenue" column="revenue" />
+                  <SortableHead label="Order Count" column="orderCount" />
+                  <NonSortableHead label="COGS" />
+                  <NonSortableHead label="Ad Spend" />
+                  <NonSortableHead label="CAC" />
+                  <NonSortableHead label="Gross Margin" />
+                  <NonSortableHead label="ROAS" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sorted.map((p, idx) => (
+                  <TableRow key={`${p.sku}-${idx}`}>
+                    <TableCell className="font-medium">
+                      <span className="flex items-center gap-2">
+                        {p.title}
+                        {bestSellerSkus.has(p.sku) && (
+                          <Badge variant="default" className="text-[10px] px-1.5 py-0">
+                            Best Seller
+                          </Badge>
+                        )}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-muted-foreground font-mono text-xs">
+                      {p.sku}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatNumber(p.unitsSold)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatCurrency(p.revenue)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatNumber(p.orderCount)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <span className="text-muted-foreground">&mdash;</span>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <span className="text-muted-foreground">&mdash;</span>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <span className="text-muted-foreground">&mdash;</span>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <span className="text-muted-foreground">&mdash;</span>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <span className="text-muted-foreground">&mdash;</span>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

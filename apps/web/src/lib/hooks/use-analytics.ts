@@ -10,6 +10,14 @@ export function useAnalyticsOverview(params?: Record<string, string>) {
   });
 }
 
+export function useAnalyticsProducts(params?: Record<string, string>) {
+  return useQuery({
+    queryKey: ["analytics", "products", params],
+    queryFn: () => apiClient<any>("/api/analytics/products", { params }),
+    refetchInterval: 30_000,
+  });
+}
+
 export function useAnalyticsAds(params?: Record<string, string>) {
   return useQuery({
     queryKey: ["analytics", "ads", params],

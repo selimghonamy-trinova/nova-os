@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Pencil, UserX } from "lucide-react";
+import { Plus, Pencil, UserX, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,13 +32,33 @@ import {
 } from "@/components/ui/table";
 import { KpiCard } from "@/components/common/kpi-card";
 import { formatCurrency } from "@/lib/utils";
-import { mockEmployees, type MockEmployee } from "@/lib/mock-data";
+import {
+  useSalaries,
+  useCreateSalary,
+  useUpdateSalary,
+} from "@/lib/hooks/use-finance";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+interface Employee {
+  id: string;
+  name: string;
+  title: string;
+  baseSalary: string;
+  payDay: number;
+  allowances: string;
+  commissionType: string | null;
+  commissionValue: string | null;
+  isActive: boolean;
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function estimateCommission(emp: MockEmployee): number {
+function estimateCommission(emp: Employee): number {
   if (!emp.commissionType || !emp.commissionValue) return 0;
   const val = parseFloat(emp.commissionValue);
   if (emp.commissionType === "percentage") {
@@ -52,11 +72,11 @@ function estimateCommission(emp: MockEmployee): number {
   return 0;
 }
 
-function estimateTotal(emp: MockEmployee): number {
+function estimateTotal(emp: Employee): number {
   return parseFloat(emp.baseSalary) + parseFloat(emp.allowances) + estimateCommission(emp);
 }
 
-function commissionLabel(emp: MockEmployee): string {
+function commissionLabel(emp: Employee): string {
   if (!emp.commissionType || !emp.commissionValue) return "-";
   if (emp.commissionType === "percentage") return `${emp.commissionValue}% of sales`;
   if (emp.commissionType === "fixed") return `EGP ${emp.commissionValue}/order`;
@@ -68,7 +88,12 @@ function commissionLabel(emp: MockEmployee): string {
 // ---------------------------------------------------------------------------
 
 export default function SalariesPage() {
-  const [employees, setEmployees] = React.useState<MockEmployee[]>(mockEmployees);
+  const { data: salariesData, isLoading, isError, error } = useSalaries();
+  const createSalary = useCreateSalary();
+  const updateSalary = useUpdateSalary();
+
+  const employees: Employee[] = salariesData?.data ?? [];
+
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
@@ -82,6 +107,8 @@ export default function SalariesPage() {
   const [formCommType, setFormCommType] = React.useState("none");
   const [formCommValue, setFormCommValue] = React.useState("");
   const [formActive, setFormActive] = React.useState(true);
+
+  const isMutating = createSalary.isPending || updateSalary.isPending;
 
   // Metrics
   const activeEmployees = employees.filter((e) => e.isActive);
@@ -111,7 +138,7 @@ export default function SalariesPage() {
     setSheetOpen(true);
   }
 
-  function openEdit(emp: MockEmployee) {
+  function openEdit(emp: Employee) {
     setEditingId(emp.id);
     setFormName(emp.name);
     setFormTitle(emp.title);
@@ -125,8 +152,7 @@ export default function SalariesPage() {
   }
 
   function handleSave() {
-    const newEmp: MockEmployee = {
-      id: editingId || `emp_${Date.now()}`,
+    const payload = {
       name: formName,
       title: formTitle,
       baseSalary: parseFloat(formSalary).toFixed(2),
@@ -138,27 +164,110 @@ export default function SalariesPage() {
     };
 
     if (editingId) {
-      setEmployees((prev) => prev.map((e) => (e.id === editingId ? newEmp : e)));
-      showToast("Employee updated");
+      updateSalary.mutate(
+        { id: editingId, ...payload },
+        {
+          onSuccess: () => {
+            setSheetOpen(false);
+            resetForm();
+            showToast("Employee updated");
+          },
+        }
+      );
     } else {
-      setEmployees((prev) => [...prev, newEmp]);
-      showToast("Employee added");
+      createSalary.mutate(payload, {
+        onSuccess: () => {
+          setSheetOpen(false);
+          resetForm();
+          showToast("Employee added");
+        },
+      });
     }
-    setSheetOpen(false);
-    resetForm();
   }
 
-  function toggleActive(id: string) {
-    setEmployees((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, isActive: !e.isActive } : e))
+  function toggleActive(emp: Employee) {
+    updateSalary.mutate(
+      { id: emp.id, isActive: !emp.isActive },
+      {
+        onSuccess: () => showToast("Employee status updated"),
+      }
     );
-    showToast("Employee status updated");
   }
 
   function showToast(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
   }
+
+  // ---------------------------------------------------------------------------
+  // Loading state
+  // ---------------------------------------------------------------------------
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="rounded-lg border p-6">
+              <div className="h-4 w-32 animate-pulse rounded bg-muted mb-2" />
+              <div className="h-7 w-24 animate-pulse rounded bg-muted" />
+            </div>
+          ))}
+        </div>
+        <div className="flex items-center justify-end">
+          <div className="h-9 w-36 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Title</TableHead>
+                <TableHead className="text-right">Base Salary</TableHead>
+                <TableHead className="text-right">Allowances</TableHead>
+                <TableHead>Commission</TableHead>
+                <TableHead className="text-right">Total (est.)</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <TableRow key={i}>
+                  {Array.from({ length: 8 }).map((_, j) => (
+                    <TableCell key={j}>
+                      <div className="h-4 w-full animate-pulse rounded bg-muted" />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Error state
+  // ---------------------------------------------------------------------------
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+        <p className="text-sm text-destructive">
+          Failed to load salaries{error instanceof Error ? `: ${error.message}` : "."}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
 
   return (
     <div className="space-y-6">
@@ -202,62 +311,71 @@ export default function SalariesPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {employees.map((emp) => (
-              <TableRow key={emp.id}>
-                <TableCell className="font-medium">{emp.name}</TableCell>
-                <TableCell className="text-muted-foreground">{emp.title}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCurrency(emp.baseSalary)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {parseFloat(emp.allowances) > 0
-                    ? formatCurrency(emp.allowances)
-                    : "-"}
-                </TableCell>
-                <TableCell className="text-sm text-muted-foreground">
-                  {commissionLabel(emp)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums font-medium">
-                  {formatCurrency(estimateTotal(emp))}
-                </TableCell>
-                <TableCell>
-                  {emp.isActive ? (
-                    <Badge
-                      variant="outline"
-                      className="border-transparent bg-green-500/15 text-green-700 dark:text-green-400"
-                    >
-                      Active
-                    </Badge>
-                  ) : (
-                    <Badge
-                      variant="outline"
-                      className="border-transparent bg-muted text-muted-foreground"
-                    >
-                      Inactive
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openEdit(emp)}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => toggleActive(emp.id)}
-                      title={emp.isActive ? "Deactivate" : "Activate"}
-                    >
-                      <UserX className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+            {employees.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                  No employees added yet. Add your first team member to start tracking payroll.
                 </TableCell>
               </TableRow>
-            ))}
+            ) : (
+              employees.map((emp) => (
+                <TableRow key={emp.id}>
+                  <TableCell className="font-medium">{emp.name}</TableCell>
+                  <TableCell className="text-muted-foreground">{emp.title}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrency(emp.baseSalary)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {parseFloat(emp.allowances) > 0
+                      ? formatCurrency(emp.allowances)
+                      : "-"}
+                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
+                    {commissionLabel(emp)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums font-medium">
+                    {formatCurrency(estimateTotal(emp))}
+                  </TableCell>
+                  <TableCell>
+                    {emp.isActive ? (
+                      <Badge
+                        variant="outline"
+                        className="border-transparent bg-green-500/15 text-green-700 dark:text-green-400"
+                      >
+                        Active
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className="border-transparent bg-muted text-muted-foreground"
+                      >
+                        Inactive
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEdit(emp)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => toggleActive(emp)}
+                        title={emp.isActive ? "Deactivate" : "Activate"}
+                        disabled={updateSalary.isPending}
+                      >
+                        <UserX className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
           </TableBody>
         </Table>
       </div>
@@ -379,8 +497,9 @@ export default function SalariesPage() {
             </Button>
             <Button
               onClick={handleSave}
-              disabled={!formName || !formTitle || !formSalary}
+              disabled={!formName || !formTitle || !formSalary || isMutating}
             >
+              {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {editingId ? "Update" : "Save"}
             </Button>
           </SheetFooter>

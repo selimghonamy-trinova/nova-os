@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Mail, Phone, MapPin, CreditCard, Tag, X } from "lucide-react";
+import { ArrowLeft, Mail, Phone, Tag } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -26,7 +27,7 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { CopyButton } from "@/components/common/copy-button";
 import { EmptyState } from "@/components/common/empty-state";
 import { formatCurrency, formatNovaOsId, cn } from "@/lib/utils";
-import { mockCustomers, mockOrders, mockReturns } from "@/lib/mock-data";
+import { useCustomer } from "@/lib/hooks/use-customers";
 
 // ---------------------------------------------------------------------------
 // Tag styling
@@ -37,16 +38,6 @@ const tagStyles: Record<string, string> = {
   Repeat: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-transparent",
   "High Value": "bg-green-500/15 text-green-700 dark:text-green-400 border-transparent",
   New: "bg-muted text-muted-foreground border-transparent",
-};
-
-// ---------------------------------------------------------------------------
-// Return type badge
-// ---------------------------------------------------------------------------
-
-const returnTypeStyles: Record<string, string> = {
-  return: "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-transparent",
-  exchange: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-transparent",
-  refund: "bg-red-500/15 text-red-700 dark:text-red-400 border-transparent",
 };
 
 // ---------------------------------------------------------------------------
@@ -61,13 +52,67 @@ function formatDate(ts: string): string {
   });
 }
 
-function formatFullDate(ts: string): string {
-  return new Date(ts).toLocaleDateString("en-EG", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+// ---------------------------------------------------------------------------
+// Loading skeleton
+// ---------------------------------------------------------------------------
+
+function DetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Button variant="ghost" size="sm" asChild>
+        <Link href="/customers">
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to Customers
+        </Link>
+      </Button>
+
+      <div className="space-y-2">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-4 w-64" />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="lg:col-span-3 space-y-6">
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-32" />
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-10 w-full" />
+              ))}
+            </CardContent>
+          </Card>
+        </div>
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-20" />
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-4 w-36" />
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-5 w-24" />
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 gap-4">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i}>
+                    <Skeleton className="h-3 w-20 mb-1" />
+                    <Skeleton className="h-6 w-16" />
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -77,12 +122,52 @@ function formatFullDate(ts: string): string {
 export default function CustomerDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const customerId = params.id as string;
+  const email = decodeURIComponent(params.id as string);
 
-  const customer = mockCustomers.find((c) => c.id === customerId);
+  const { data: customer, isLoading, error } = useCustomer(email);
 
-  // Notes state (local-only for mock)
-  const [notes, setNotes] = React.useState(customer?.notes ?? "");
+  // Notes state (local-only)
+  const [notes, setNotes] = React.useState("");
+
+  // Derive tags from data
+  const tags = React.useMemo(() => {
+    if (!customer) return [];
+    if (customer.tags && customer.tags.length > 0) return customer.tags;
+    // Derive basic tags from order data
+    const derived: string[] = [];
+    if (customer.totalOrders > 1) derived.push("Repeat");
+    else derived.push("New");
+    if (parseFloat(customer.totalSpent || "0") > 5000) derived.push("High Value");
+    return derived;
+  }, [customer]);
+
+  // Compute orders total from the orders array
+  const orders = customer?.orders ?? [];
+  const ordersTotalSpent = React.useMemo(
+    () => orders.reduce((sum: number, o: any) => sum + parseFloat(o.totalPrice || "0"), 0),
+    [orders]
+  );
+
+  if (isLoading) {
+    return <DetailSkeleton />;
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <Button variant="ghost" size="sm" asChild>
+          <Link href="/customers">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Customers
+          </Link>
+        </Button>
+        <EmptyState
+          title="Failed to load customer"
+          description={error.message || "Could not connect to the API. Is the backend running?"}
+        />
+      </div>
+    );
+  }
 
   if (!customer) {
     return (
@@ -100,22 +185,6 @@ export default function CustomerDetailPage() {
       </div>
     );
   }
-
-  // Get customer orders from mock data (match by name)
-  const customerOrders = mockOrders.filter(
-    (o) => o.customerName === customer.name
-  );
-
-  // Get customer returns from mock data (match by name)
-  const customerReturns = mockReturns.filter(
-    (r) => r.customerName === customer.name
-  );
-
-  // Compute total from orders
-  const ordersTotalSpent = customerOrders.reduce(
-    (sum, o) => sum + parseFloat(o.totalPrice),
-    0
-  );
 
   return (
     <div className="space-y-6">
@@ -135,7 +204,7 @@ export default function CustomerDetailPage() {
           </h1>
           <div className="flex items-center gap-2 mt-1">
             <div className="flex flex-wrap gap-1">
-              {customer.tags.map((tag) => (
+              {tags.map((tag: string) => (
                 <Badge
                   key={tag}
                   variant="outline"
@@ -145,9 +214,11 @@ export default function CustomerDetailPage() {
                 </Badge>
               ))}
             </div>
-            <span className="text-sm text-muted-foreground">
-              Customer since {formatDate(customer.firstOrderDate)}
-            </span>
+            {customer.firstOrderDate && (
+              <span className="text-sm text-muted-foreground">
+                Customer since {formatDate(customer.firstOrderDate)}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -162,7 +233,7 @@ export default function CustomerDetailPage() {
               <CardTitle className="text-lg">Order History</CardTitle>
             </CardHeader>
             <CardContent>
-              {customerOrders.length === 0 ? (
+              {orders.length === 0 ? (
                 <p className="text-sm text-muted-foreground py-4 text-center">
                   No orders found for this customer.
                 </p>
@@ -175,11 +246,10 @@ export default function CustomerDetailPage() {
                       <TableHead className="text-right">Total</TableHead>
                       <TableHead className="hidden sm:table-cell">Payment</TableHead>
                       <TableHead className="hidden md:table-cell">Fulfillment</TableHead>
-                      <TableHead className="hidden md:table-cell">Shipping</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {customerOrders.map((order) => (
+                    {orders.map((order: any) => (
                       <TableRow
                         key={order.id}
                         className="cursor-pointer"
@@ -202,26 +272,19 @@ export default function CustomerDetailPage() {
                             status={order.fulfillmentStatus || "unfulfilled"}
                           />
                         </TableCell>
-                        <TableCell className="hidden md:table-cell">
-                          {order.shipmentStatus ? (
-                            <StatusBadge status={order.shipmentStatus} />
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                   <TableFooter>
                     <TableRow>
                       <TableCell colSpan={2} className="font-medium">
-                        {customerOrders.length} order
-                        {customerOrders.length !== 1 ? "s" : ""}
+                        {orders.length} order
+                        {orders.length !== 1 ? "s" : ""}
                       </TableCell>
                       <TableCell className="text-right font-bold">
                         {formatCurrency(ordersTotalSpent)}
                       </TableCell>
-                      <TableCell colSpan={3} className="hidden sm:table-cell" />
+                      <TableCell colSpan={2} className="hidden sm:table-cell" />
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -229,65 +292,15 @@ export default function CustomerDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Returns History Card */}
+          {/* Returns History Card — no returns data from API */}
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Returns History</CardTitle>
             </CardHeader>
             <CardContent>
-              {customerReturns.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-4 text-center">
-                  No returns for this customer.
-                </p>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Reason</TableHead>
-                      <TableHead className="hidden sm:table-cell">Items</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right hidden sm:table-cell">Amount</TableHead>
-                      <TableHead className="hidden md:table-cell">Date</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {customerReturns.map((ret) => (
-                      <TableRow key={ret.id}>
-                        <TableCell>
-                          <Badge
-                            variant="outline"
-                            className={cn(
-                              "text-xs capitalize",
-                              returnTypeStyles[ret.type] || ""
-                            )}
-                          >
-                            {ret.type}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {ret.reason}
-                        </TableCell>
-                        <TableCell className="hidden sm:table-cell text-sm text-muted-foreground">
-                          {ret.items.length} item
-                          {ret.items.length !== 1 ? "s" : ""}
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={ret.status} />
-                        </TableCell>
-                        <TableCell className="text-right hidden sm:table-cell">
-                          {ret.refundAmount
-                            ? formatCurrency(ret.refundAmount)
-                            : "—"}
-                        </TableCell>
-                        <TableCell className="hidden md:table-cell text-sm text-muted-foreground">
-                          {formatDate(ret.requestedAt)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
+              <p className="text-sm text-muted-foreground py-4 text-center">
+                No returns data available.
+              </p>
             </CardContent>
           </Card>
         </div>
@@ -304,20 +317,12 @@ export default function CustomerDetailPage() {
                 <Mail className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
                 <CopyButton text={customer.email} />
               </div>
-              <div className="flex items-start gap-3">
-                <Phone className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
-                <CopyButton text={customer.phone} />
-              </div>
-              <Separator />
-              <div className="flex items-start gap-3">
-                <MapPin className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
-                <div className="text-sm">
-                  <p>{customer.address}</p>
-                  <p className="text-muted-foreground">
-                    {customer.zone}, {customer.city}
-                  </p>
+              {customer.phone && (
+                <div className="flex items-start gap-3">
+                  <Phone className="h-4 w-4 mt-0.5 text-muted-foreground shrink-0" />
+                  <CopyButton text={customer.phone} />
                 </div>
-              </div>
+              )}
             </CardContent>
           </Card>
 
@@ -345,24 +350,11 @@ export default function CustomerDetailPage() {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">
-                    Preferred Payment
-                  </p>
-                  <p className="text-lg font-bold capitalize">
-                    {customer.preferredPayment === "cod" ? "COD" : "Prepaid"}
-                  </p>
-                </div>
-                <div className="col-span-2">
-                  <p className="text-xs text-muted-foreground">Return Rate</p>
-                  <p
-                    className={cn(
-                      "text-lg font-bold",
-                      parseFloat(customer.returnRate) > 10
-                        ? "text-red-600 dark:text-red-400"
-                        : ""
-                    )}
-                  >
-                    {customer.returnRate}%
+                  <p className="text-xs text-muted-foreground">Last Order</p>
+                  <p className="text-lg font-bold">
+                    {customer.lastOrderDate
+                      ? formatDate(customer.lastOrderDate)
+                      : "—"}
                   </p>
                 </div>
               </div>
@@ -394,7 +386,7 @@ export default function CustomerDetailPage() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-2">
-                {customer.tags.map((tag) => (
+                {tags.map((tag: string) => (
                   <Badge
                     key={tag}
                     variant="outline"
@@ -403,7 +395,7 @@ export default function CustomerDetailPage() {
                     {tag}
                   </Badge>
                 ))}
-                {customer.tags.length === 0 && (
+                {tags.length === 0 && (
                   <p className="text-sm text-muted-foreground">
                     No tags assigned.
                   </p>

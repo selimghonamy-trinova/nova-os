@@ -33,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/common/empty-state";
 import { AwbPrintDialog } from "@/components/shipping/awb-print-dialog";
@@ -42,11 +43,22 @@ import {
   formatRelativeDate,
   formatNovaOsId,
 } from "@/lib/utils";
-import {
-  mockShipments,
-  type MockShipment,
-  type ShipmentStatusCategory,
-} from "@/lib/mock-data";
+import { useShipments } from "@/lib/hooks/use-shipments";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+type ShipmentStatusCategory =
+  | "new"
+  | "in_progress"
+  | "unclear_address"
+  | "returns_on_way"
+  | "awaiting_action"
+  | "successful"
+  | "unsuccessful"
+  | "rejected_returns"
+  | "fulfilled";
 
 // ---------------------------------------------------------------------------
 // Status category tabs configuration
@@ -211,7 +223,7 @@ function PaymentBadge({ status }: { status: string }) {
 // CSV Export helper
 // ---------------------------------------------------------------------------
 
-function exportCsv(shipments: MockShipment[]) {
+function exportCsv(shipments: any[]) {
   const headers = [
     "Bosta ID",
     "NOS #",
@@ -265,7 +277,7 @@ function exportCsv(shipments: MockShipment[]) {
   ]);
 
   const csv = [headers, ...rows]
-    .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+    .map((r) => r.map((v: any) => `"${String(v).replace(/"/g, '""')}"`).join(","))
     .join("\n");
 
   const blob = new Blob([csv], { type: "text/csv" });
@@ -275,6 +287,48 @@ function exportCsv(shipments: MockShipment[]) {
   a.download = `shipments-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
+// Loading skeleton
+// ---------------------------------------------------------------------------
+
+function ShippingLoadingSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-4 w-64 mt-2" />
+        </div>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-28" />
+        </div>
+      </div>
+      <Skeleton className="h-12 w-full rounded-lg" />
+      <div className="flex flex-wrap gap-1.5">
+        {Array.from({ length: 10 }).map((_, i) => (
+          <Skeleton key={i} className="h-8 w-24" />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-9 w-32" />
+        <Skeleton className="h-9 w-28" />
+        <Skeleton className="h-9 w-32" />
+        <Skeleton className="h-9 w-32" />
+      </div>
+      <div className="rounded-md border">
+        <div className="p-4 space-y-3">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="h-12 w-full" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -293,41 +347,51 @@ export default function ShippingPage() {
   const [paymentFilter, setPaymentFilter] = React.useState("all");
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
 
+  // Build API params
+  const params = React.useMemo(() => {
+    const p: Record<string, string> = {
+      page: "1",
+      limit: "100",
+    };
+    if (activeTab !== "all") p.status = activeTab;
+    return p;
+  }, [activeTab]);
+
+  // Fetch shipments from API
+  const { data: response, isLoading, isError, error } = useShipments(params);
+
+  const shipments: any[] = response?.data ?? [];
+
   // Derived data
   const cities = React.useMemo(() => {
-    const set = new Set(mockShipments.map((s) => s.customerCity));
-    return Array.from(set).sort();
-  }, []);
+    const set = new Set(shipments.map((s: any) => s.customerCity));
+    return Array.from(set).filter(Boolean).sort();
+  }, [shipments]);
 
   const categoryCounts = React.useMemo(() => {
-    const c: Record<string, number> = { all: mockShipments.length };
-    for (const s of mockShipments) {
+    const c: Record<string, number> = { all: shipments.length };
+    for (const s of shipments) {
       c[s.statusCategory] = (c[s.statusCategory] || 0) + 1;
     }
     return c;
-  }, []);
+  }, [shipments]);
 
-  // Filter pipeline
+  // Client-side filter pipeline (search, print, type, city, payment)
   const filtered = React.useMemo(() => {
-    let result = [...mockShipments];
+    let result = [...shipments];
 
     // Search
     if (search) {
       const q = search.toLowerCase();
       result = result.filter(
         (s) =>
-          s.bostaOrderId.toLowerCase().includes(q) ||
-          s.trackingNumber.toLowerCase().includes(q) ||
-          s.shopifyOrderNumber.toLowerCase().includes(q) ||
+          (s.bostaOrderId ?? "").toLowerCase().includes(q) ||
+          (s.trackingNumber ?? "").toLowerCase().includes(q) ||
+          (s.shopifyOrderNumber ?? "").toLowerCase().includes(q) ||
           formatNovaOsId(s.novaOsNumber).toLowerCase().includes(q) ||
-          s.customerName.toLowerCase().includes(q) ||
-          s.customerPhone.includes(q)
+          (s.customerName ?? "").toLowerCase().includes(q) ||
+          (s.customerPhone ?? "").includes(q)
       );
-    }
-
-    // Status category tab
-    if (activeTab !== "all") {
-      result = result.filter((s) => s.statusCategory === activeTab);
     }
 
     // Print status
@@ -354,7 +418,7 @@ export default function ShippingPage() {
     );
 
     return result;
-  }, [search, activeTab, printFilter, typeFilter, cityFilter, paymentFilter]);
+  }, [shipments, search, printFilter, typeFilter, cityFilter, paymentFilter]);
 
   const hasFilters =
     search !== "" ||
@@ -396,12 +460,40 @@ export default function ShippingPage() {
   }
 
   const selectedShipments = React.useMemo(
-    () => mockShipments.filter((s) => selectedIds.has(s.id)),
-    [selectedIds]
+    () => shipments.filter((s) => selectedIds.has(s.id)),
+    [shipments, selectedIds]
   );
 
+  // Loading state
+  if (isLoading) {
+    return <ShippingLoadingSkeleton />;
+  }
+
+  // Error state
+  if (isError) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Shipping</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Manage shipments, print AWBs, and track deliveries
+          </p>
+        </div>
+        <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+          <div className="rounded-full bg-red-500/10 p-5 mb-4">
+            <XCircle className="h-10 w-10 text-red-500" />
+          </div>
+          <h3 className="text-lg font-semibold">Failed to load shipments</h3>
+          <p className="mt-1.5 text-sm text-muted-foreground max-w-sm leading-relaxed">
+            {error instanceof Error ? error.message : "An unexpected error occurred. Please try again."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   // Stats for top bar
-  const totalOrders = mockShipments.length;
+  const totalOrders = response?.total ?? shipments.length;
 
   return (
     <div className="space-y-4">
@@ -420,11 +512,12 @@ export default function ShippingPage() {
             variant="outline"
             size="sm"
             onClick={() => exportCsv(filtered)}
+            disabled={filtered.length === 0}
           >
             <Download className="mr-2 h-4 w-4" />
             Export CSV
           </Button>
-          <AwbPrintDialog shipments={mockShipments} />
+          <AwbPrintDialog shipments={shipments} />
           <PickupForm />
         </div>
       </div>
@@ -555,9 +648,15 @@ export default function ShippingPage() {
       </div>
 
       {/* ------------------------------------------------------------------ */}
-      {/* Table                                                              */}
+      {/* Table or empty state                                               */}
       {/* ------------------------------------------------------------------ */}
-      {filtered.length === 0 ? (
+      {shipments.length === 0 && !hasFilters ? (
+        <EmptyState
+          title="No shipments yet"
+          description="Shipments will appear here once orders are synced with your shipping provider."
+          icon={Truck}
+        />
+      ) : filtered.length === 0 ? (
         <EmptyState
           title="No shipments found"
           description="Try adjusting your search or filters to find what you're looking for."

@@ -21,11 +21,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { KpiCard } from "@/components/common/kpi-card";
 import { EmptyState } from "@/components/common/empty-state";
 import { formatCurrency, cn } from "@/lib/utils";
-import { mockCustomers } from "@/lib/mock-data";
+import { useCustomers } from "@/lib/hooks/use-customers";
 
 // ---------------------------------------------------------------------------
 // Tag styling
@@ -39,23 +40,6 @@ const tagStyles: Record<string, string> = {
 };
 
 // ---------------------------------------------------------------------------
-// KPI helpers
-// ---------------------------------------------------------------------------
-
-function computeKpis() {
-  const total = mockCustomers.length;
-  const repeatCount = mockCustomers.filter((c) => c.totalOrders > 1).length;
-  const repeatRate = total > 0 ? ((repeatCount / total) * 100).toFixed(1) : "0.0";
-  const totalSpent = mockCustomers.reduce((sum, c) => sum + parseFloat(c.totalSpent), 0);
-  const avgLifetimeValue = total > 0 ? totalSpent / total : 0;
-  const avgOrderValue =
-    total > 0
-      ? mockCustomers.reduce((sum, c) => sum + parseFloat(c.avgOrderValue), 0) / total
-      : 0;
-  return { total, repeatRate, avgLifetimeValue, avgOrderValue };
-}
-
-// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
@@ -67,7 +51,7 @@ function formatDate(ts: string): string {
   });
 }
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 // ---------------------------------------------------------------------------
 // Page
@@ -78,80 +62,71 @@ export default function CustomersPage() {
 
   // Filters
   const [search, setSearch] = React.useState("");
-  const [cityFilter, setCityFilter] = React.useState("all");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [tagFilter, setTagFilter] = React.useState("all");
-  const [sortBy, setSortBy] = React.useState("last_order");
   const [page, setPage] = React.useState(1);
 
-  const hasFilters =
-    search !== "" || cityFilter !== "all" || tagFilter !== "all";
+  // Debounce search
+  React.useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Reset page when filters change
+  React.useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
+
+  const hasFilters = search !== "" || tagFilter !== "all";
 
   function clearFilters() {
     setSearch("");
-    setCityFilter("all");
+    setDebouncedSearch("");
     setTagFilter("all");
-    setSortBy("last_order");
     setPage(1);
   }
 
-  // Unique cities for the dropdown
-  const cities = React.useMemo(
-    () => [...new Set(mockCustomers.map((c) => c.city))].sort(),
-    []
-  );
+  // Build API params
+  const params: Record<string, string> = {
+    page: String(page),
+    limit: String(PAGE_SIZE),
+  };
+  if (debouncedSearch) params.search = debouncedSearch;
 
-  // Filter and sort
+  const { data, isLoading, error } = useCustomers(params);
+
+  const customers = data?.data ?? [];
+  const total = data?.total ?? 0;
+  const totalPages = data?.totalPages ?? 1;
+
+  // Client-side tag filter (applied on top of server results)
   const filtered = React.useMemo(() => {
-    let result = [...mockCustomers];
+    if (tagFilter === "all") return customers;
+    return customers.filter((c: any) => c.tags?.includes(tagFilter));
+  }, [customers, tagFilter]);
 
-    // Search
-    if (search) {
-      const q = search.toLowerCase();
-      result = result.filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.email.toLowerCase().includes(q) ||
-          c.phone.includes(q)
-      );
+  // KPI helpers — computed from current page data
+  const kpis = React.useMemo(() => {
+    if (filtered.length === 0) {
+      return { total, repeatRate: "0.0", avgLifetimeValue: 0, avgOrderValue: 0 };
     }
-
-    // City
-    if (cityFilter !== "all") {
-      result = result.filter((c) => c.city === cityFilter);
-    }
-
-    // Tag
-    if (tagFilter !== "all") {
-      result = result.filter((c) => c.tags.includes(tagFilter));
-    }
-
-    // Sort
-    switch (sortBy) {
-      case "total_spent":
-        result.sort((a, b) => parseFloat(b.totalSpent) - parseFloat(a.totalSpent));
-        break;
-      case "order_count":
-        result.sort((a, b) => b.totalOrders - a.totalOrders);
-        break;
-      case "last_order":
-      default:
-        result.sort(
-          (a, b) =>
-            new Date(b.lastOrderDate).getTime() -
-            new Date(a.lastOrderDate).getTime()
-        );
-        break;
-    }
-
-    return result;
-  }, [search, cityFilter, tagFilter, sortBy]);
-
-  // Pagination
-  const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
-  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  // KPIs
-  const kpis = React.useMemo(() => computeKpis(), []);
+    const repeatCount = filtered.filter((c: any) => c.totalOrders > 1).length;
+    const repeatRate = filtered.length > 0
+      ? ((repeatCount / filtered.length) * 100).toFixed(1)
+      : "0.0";
+    const totalSpent = filtered.reduce(
+      (sum: number, c: any) => sum + parseFloat(c.totalSpent || "0"),
+      0
+    );
+    const avgLifetimeValue = filtered.length > 0 ? totalSpent / filtered.length : 0;
+    const avgOrderValue = filtered.length > 0
+      ? filtered.reduce(
+          (sum: number, c: any) => sum + parseFloat(c.avgOrderValue || "0"),
+          0
+        ) / filtered.length
+      : 0;
+    return { total, repeatRate, avgLifetimeValue, avgOrderValue };
+  }, [filtered, total]);
 
   return (
     <div className="space-y-6">
@@ -167,22 +142,22 @@ export default function CustomersPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           title="Total Customers"
-          value={String(kpis.total)}
+          value={isLoading ? "—" : String(kpis.total)}
           icon={Users}
         />
         <KpiCard
           title="Repeat Rate"
-          value={`${kpis.repeatRate}%`}
+          value={isLoading ? "—" : `${kpis.repeatRate}%`}
           icon={Repeat}
         />
         <KpiCard
           title="Avg Lifetime Value"
-          value={formatCurrency(kpis.avgLifetimeValue)}
+          value={isLoading ? "—" : formatCurrency(kpis.avgLifetimeValue)}
           icon={DollarSign}
         />
         <KpiCard
           title="Avg Order Value"
-          value={formatCurrency(kpis.avgOrderValue)}
+          value={isLoading ? "—" : formatCurrency(kpis.avgOrderValue)}
           icon={ShoppingCart}
         />
       </div>
@@ -195,31 +170,9 @@ export default function CustomersPage() {
             placeholder="Search by name, email, or phone..."
             className="pl-9"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearch(e.target.value)}
           />
         </div>
-        <Select
-          value={cityFilter}
-          onValueChange={(v) => {
-            setCityFilter(v);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="w-full sm:w-[160px]">
-            <SelectValue placeholder="City" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Cities</SelectItem>
-            {cities.map((city) => (
-              <SelectItem key={city} value={city}>
-                {city}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
         <Select
           value={tagFilter}
           onValueChange={(v) => {
@@ -238,32 +191,66 @@ export default function CustomersPage() {
             <SelectItem value="New">New</SelectItem>
           </SelectContent>
         </Select>
-        <Select value={sortBy} onValueChange={setSortBy}>
-          <SelectTrigger className="w-full sm:w-[180px]">
-            <SelectValue placeholder="Sort by" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="last_order">Last Order Date</SelectItem>
-            <SelectItem value="total_spent">Total Spent</SelectItem>
-            <SelectItem value="order_count">Order Count</SelectItem>
-          </SelectContent>
-        </Select>
         {hasFilters && (
-          <Button variant="ghost" size="icon" onClick={clearFilters}>
-            <X className="h-4 w-4" />
+          <Button variant="ghost" size="sm" onClick={clearFilters}>
+            <X className="h-4 w-4 mr-1" />
+            Clear filters
           </Button>
         )}
       </div>
 
-      {/* Table */}
-      {paginated.length === 0 ? (
+      {/* Loading state */}
+      {isLoading && (
+        <div className="rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Customer</TableHead>
+                <TableHead className="hidden md:table-cell">Contact</TableHead>
+                <TableHead className="text-right">Orders</TableHead>
+                <TableHead className="text-right hidden sm:table-cell">Total Spent</TableHead>
+                <TableHead className="text-right hidden lg:table-cell">Avg Order</TableHead>
+                <TableHead className="hidden lg:table-cell">Last Order</TableHead>
+                <TableHead className="hidden md:table-cell">Tags</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {Array.from({ length: 10 }).map((_, i) => (
+                <TableRow key={i}>
+                  <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                  <TableCell className="hidden md:table-cell"><Skeleton className="h-8 w-40" /></TableCell>
+                  <TableCell><Skeleton className="h-4 w-10 ml-auto" /></TableCell>
+                  <TableCell className="hidden sm:table-cell"><Skeleton className="h-4 w-24 ml-auto" /></TableCell>
+                  <TableCell className="hidden lg:table-cell"><Skeleton className="h-4 w-24 ml-auto" /></TableCell>
+                  <TableCell className="hidden lg:table-cell"><Skeleton className="h-4 w-24" /></TableCell>
+                  <TableCell className="hidden md:table-cell"><Skeleton className="h-4 w-16" /></TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {/* Error state */}
+      {error && !isLoading && (
+        <EmptyState
+          title="Failed to load customers"
+          description={error.message || "Could not connect to the API. Is the backend running?"}
+        />
+      )}
+
+      {/* Empty state */}
+      {!isLoading && !error && filtered.length === 0 && (
         <EmptyState
           icon={Users}
           title="No customers found"
           description="Try adjusting your search or filter criteria."
           action={hasFilters ? { label: "Clear filters", onClick: clearFilters } : undefined}
         />
-      ) : (
+      )}
+
+      {/* Data table */}
+      {!isLoading && !error && filtered.length > 0 && (
         <>
           <div className="rounded-lg border">
             <Table>
@@ -271,81 +258,69 @@ export default function CustomersPage() {
                 <TableRow>
                   <TableHead>Customer</TableHead>
                   <TableHead className="hidden md:table-cell">Contact</TableHead>
-                  <TableHead className="hidden sm:table-cell">City</TableHead>
                   <TableHead className="text-right">Orders</TableHead>
                   <TableHead className="text-right hidden sm:table-cell">Total Spent</TableHead>
                   <TableHead className="text-right hidden lg:table-cell">Avg Order</TableHead>
                   <TableHead className="hidden lg:table-cell">Last Order</TableHead>
                   <TableHead className="hidden md:table-cell">Tags</TableHead>
-                  <TableHead className="text-right hidden lg:table-cell">Return Rate</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {paginated.map((customer) => {
-                  const returnRate = parseFloat(customer.returnRate);
-                  return (
-                    <TableRow
-                      key={customer.id}
-                      className="cursor-pointer"
-                      onClick={() => router.push(`/customers/${customer.id}`)}
-                    >
-                      <TableCell>
-                        <span className="font-medium">{customer.name}</span>
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        <div className="space-y-0.5">
-                          <p className="text-xs text-muted-foreground truncate max-w-[180px]">
-                            {customer.email}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {customer.phone}
-                          </p>
-                        </div>
-                      </TableCell>
-                      <TableCell className="hidden sm:table-cell">
-                        {customer.city}
-                      </TableCell>
-                      <TableCell className="text-right font-medium">
-                        {customer.totalOrders}
-                      </TableCell>
-                      <TableCell className="text-right hidden sm:table-cell">
-                        {formatCurrency(customer.totalSpent)}
-                      </TableCell>
-                      <TableCell className="text-right hidden lg:table-cell">
-                        {formatCurrency(customer.avgOrderValue)}
-                      </TableCell>
-                      <TableCell className="hidden lg:table-cell text-muted-foreground text-sm">
-                        {formatDate(customer.lastOrderDate)}
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        <div className="flex flex-wrap gap-1">
-                          {customer.tags.map((tag) => (
-                            <Badge
-                              key={tag}
-                              variant="outline"
-                              className={cn(
-                                "text-[10px] px-1.5 py-0",
-                                tagStyles[tag] || ""
-                              )}
-                            >
-                              {tag}
-                            </Badge>
-                          ))}
-                        </div>
-                      </TableCell>
-                      <TableCell
-                        className={cn(
-                          "text-right hidden lg:table-cell",
-                          returnRate > 10
-                            ? "text-red-600 dark:text-red-400 font-medium"
-                            : "text-muted-foreground"
-                        )}
-                      >
-                        {customer.returnRate}%
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                {filtered.map((customer: any) => (
+                  <TableRow
+                    key={customer.email}
+                    className="cursor-pointer"
+                    onClick={() =>
+                      router.push(
+                        `/customers/${encodeURIComponent(customer.email)}`
+                      )
+                    }
+                  >
+                    <TableCell>
+                      <span className="font-medium">{customer.name}</span>
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <div className="space-y-0.5">
+                        <p className="text-xs text-muted-foreground truncate max-w-[180px]">
+                          {customer.email}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {customer.phone}
+                        </p>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {customer.totalOrders}
+                    </TableCell>
+                    <TableCell className="text-right hidden sm:table-cell">
+                      {formatCurrency(customer.totalSpent)}
+                    </TableCell>
+                    <TableCell className="text-right hidden lg:table-cell">
+                      {formatCurrency(customer.avgOrderValue)}
+                    </TableCell>
+                    <TableCell className="hidden lg:table-cell text-muted-foreground text-sm">
+                      {customer.lastOrderDate
+                        ? formatDate(customer.lastOrderDate)
+                        : "—"}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      <div className="flex flex-wrap gap-1">
+                        {(customer.tags ?? []).map((tag: string) => (
+                          <Badge
+                            key={tag}
+                            variant="outline"
+                            className={cn(
+                              "text-[10px] px-1.5 py-0",
+                              tagStyles[tag] || ""
+                            )}
+                          >
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           </div>
@@ -354,23 +329,21 @@ export default function CustomersPage() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between">
               <p className="text-sm text-muted-foreground">
-                Showing {(page - 1) * PAGE_SIZE + 1}–
-                {Math.min(page * PAGE_SIZE, filtered.length)} of{" "}
-                {filtered.length} customers
+                Page {page} of {totalPages} ({total} customers)
               </p>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={page === 1}
-                  onClick={() => setPage((p) => p - 1)}
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
                 >
                   Previous
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={page === totalPages}
+                  disabled={page >= totalPages}
                   onClick={() => setPage((p) => p + 1)}
                 >
                   Next

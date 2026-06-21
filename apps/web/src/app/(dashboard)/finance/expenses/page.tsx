@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { format } from "date-fns";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,13 +32,40 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCurrency } from "@/lib/utils";
-import { mockExpenses, type MockExpense } from "@/lib/mock-data";
+import {
+  useExpenses,
+  useCreateExpense,
+  useUpdateExpense,
+  useDeleteExpense,
+} from "@/lib/hooks/use-finance";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+type ExpenseCategory =
+  | "photo_shoot"
+  | "content_creation"
+  | "pr_influencer"
+  | "subscription"
+  | "packaging_bulk"
+  | "other";
+
+interface Expense {
+  id: string;
+  category: ExpenseCategory;
+  description: string;
+  amount: string;
+  date: string;
+  isRecurring: boolean;
+  recurringInterval: string | null;
+}
 
 // ---------------------------------------------------------------------------
 // Category config
 // ---------------------------------------------------------------------------
 
-const CATEGORIES: { value: MockExpense["category"]; label: string; color: string }[] = [
+const CATEGORIES: { value: ExpenseCategory; label: string; color: string }[] = [
   { value: "photo_shoot", label: "Photo Shoot", color: "bg-purple-500/15 text-purple-700 dark:text-purple-400 border-transparent" },
   { value: "content_creation", label: "Content Creation", color: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-transparent" },
   { value: "pr_influencer", label: "PR & Influencers", color: "bg-pink-500/15 text-pink-700 dark:text-pink-400 border-transparent" },
@@ -54,18 +81,27 @@ const categoryMap = Object.fromEntries(CATEGORIES.map((c) => [c.value, c]));
 // ---------------------------------------------------------------------------
 
 export default function ExpensesPage() {
-  const [expenses, setExpenses] = React.useState<MockExpense[]>(mockExpenses);
+  const { data: expensesData, isLoading, isError, error } = useExpenses();
+  const createExpense = useCreateExpense();
+  const updateExpense = useUpdateExpense();
+  const deleteExpense = useDeleteExpense();
+
+  const expenses: Expense[] = expensesData?.data ?? [];
+
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
 
   // Form state
-  const [formCategory, setFormCategory] = React.useState<MockExpense["category"]>("other");
+  const [formCategory, setFormCategory] = React.useState<ExpenseCategory>("other");
   const [formDescription, setFormDescription] = React.useState("");
   const [formAmount, setFormAmount] = React.useState("");
   const [formDate, setFormDate] = React.useState("");
   const [formRecurring, setFormRecurring] = React.useState(false);
   const [formInterval, setFormInterval] = React.useState<string>("monthly");
+
+  const isMutating =
+    createExpense.isPending || updateExpense.isPending || deleteExpense.isPending;
 
   function resetForm() {
     setFormCategory("other");
@@ -82,7 +118,7 @@ export default function ExpensesPage() {
     setSheetOpen(true);
   }
 
-  function openEdit(expense: MockExpense) {
+  function openEdit(expense: Expense) {
     setEditingId(expense.id);
     setFormCategory(expense.category);
     setFormDescription(expense.description);
@@ -94,8 +130,7 @@ export default function ExpensesPage() {
   }
 
   function handleSave() {
-    const newExpense: MockExpense = {
-      id: editingId || `exp_${Date.now()}`,
+    const payload = {
       category: formCategory,
       description: formDescription,
       amount: parseFloat(formAmount).toFixed(2),
@@ -105,19 +140,31 @@ export default function ExpensesPage() {
     };
 
     if (editingId) {
-      setExpenses((prev) => prev.map((e) => (e.id === editingId ? newExpense : e)));
-      showToast("Expense updated");
+      updateExpense.mutate(
+        { id: editingId, ...payload },
+        {
+          onSuccess: () => {
+            setSheetOpen(false);
+            resetForm();
+            showToast("Expense updated");
+          },
+        }
+      );
     } else {
-      setExpenses((prev) => [newExpense, ...prev]);
-      showToast("Expense added");
+      createExpense.mutate(payload, {
+        onSuccess: () => {
+          setSheetOpen(false);
+          resetForm();
+          showToast("Expense added");
+        },
+      });
     }
-    setSheetOpen(false);
-    resetForm();
   }
 
   function handleDelete(id: string) {
-    setExpenses((prev) => prev.filter((e) => e.id !== id));
-    showToast("Expense deleted");
+    deleteExpense.mutate(id, {
+      onSuccess: () => showToast("Expense deleted"),
+    });
   }
 
   function showToast(msg: string) {
@@ -130,8 +177,8 @@ export default function ExpensesPage() {
     const sorted = [...expenses].sort(
       (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
     );
-    const groups: { month: string; expenses: MockExpense[]; total: number }[] = [];
-    const monthMap = new Map<string, MockExpense[]>();
+    const groups: { month: string; expenses: Expense[]; total: number }[] = [];
+    const monthMap = new Map<string, Expense[]>();
 
     for (const e of sorted) {
       const month = format(new Date(e.date), "MMMM yyyy");
@@ -152,6 +199,67 @@ export default function ExpensesPage() {
 
   // Current month total
   const currentMonthGroup = grouped[0];
+
+  // ---------------------------------------------------------------------------
+  // Loading state
+  // ---------------------------------------------------------------------------
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="h-7 w-48 animate-pulse rounded bg-muted" />
+          <div className="h-9 w-32 animate-pulse rounded bg-muted" />
+        </div>
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Date</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead className="text-right">Amount</TableHead>
+                <TableHead>Recurring</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={i}>
+                  {Array.from({ length: 6 }).map((_, j) => (
+                    <TableCell key={j}>
+                      <div className="h-4 w-full animate-pulse rounded bg-muted" />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Error state
+  // ---------------------------------------------------------------------------
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+        <p className="text-sm text-destructive">
+          Failed to load expenses{error instanceof Error ? `: ${error.message}` : "."}
+        </p>
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
 
   return (
     <div className="space-y-6">
@@ -182,69 +290,78 @@ export default function ExpensesPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {grouped.map((group) => (
-              <React.Fragment key={group.month}>
-                {/* Month header row */}
-                <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  <TableCell colSpan={3} className="font-semibold text-sm">
-                    {group.month}
-                  </TableCell>
-                  <TableCell className="text-right font-semibold text-sm">
-                    {formatCurrency(group.total)}
-                  </TableCell>
-                  <TableCell colSpan={2} />
-                </TableRow>
+            {expenses.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
+                  No expenses recorded yet. Add your first expense to start tracking costs.
+                </TableCell>
+              </TableRow>
+            ) : (
+              grouped.map((group) => (
+                <React.Fragment key={group.month}>
+                  {/* Month header row */}
+                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                    <TableCell colSpan={3} className="font-semibold text-sm">
+                      {group.month}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold text-sm">
+                      {formatCurrency(group.total)}
+                    </TableCell>
+                    <TableCell colSpan={2} />
+                  </TableRow>
 
-                {group.expenses.map((expense) => {
-                  const cat = categoryMap[expense.category];
-                  return (
-                    <TableRow key={expense.id}>
-                      <TableCell className="text-muted-foreground">
-                        {format(new Date(expense.date), "MMM dd")}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={cat?.color}>
-                          {cat?.label || expense.category}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{expense.description}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(expense.amount)}
-                      </TableCell>
-                      <TableCell>
-                        {expense.isRecurring ? (
-                          <Badge variant="outline" className="border-transparent bg-blue-500/15 text-blue-700 dark:text-blue-400">
-                            {expense.recurringInterval
-                              ? expense.recurringInterval.charAt(0).toUpperCase() + expense.recurringInterval.slice(1)
-                              : "Recurring"}
+                  {group.expenses.map((expense) => {
+                    const cat = categoryMap[expense.category];
+                    return (
+                      <TableRow key={expense.id}>
+                        <TableCell className="text-muted-foreground">
+                          {format(new Date(expense.date), "MMM dd")}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={cat?.color}>
+                            {cat?.label || expense.category}
                           </Badge>
-                        ) : (
-                          <span className="text-sm text-muted-foreground">One-time</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openEdit(expense)}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDelete(expense.id)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </React.Fragment>
-            ))}
+                        </TableCell>
+                        <TableCell>{expense.description}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {formatCurrency(expense.amount)}
+                        </TableCell>
+                        <TableCell>
+                          {expense.isRecurring ? (
+                            <Badge variant="outline" className="border-transparent bg-blue-500/15 text-blue-700 dark:text-blue-400">
+                              {expense.recurringInterval
+                                ? expense.recurringInterval.charAt(0).toUpperCase() + expense.recurringInterval.slice(1)
+                                : "Recurring"}
+                            </Badge>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">One-time</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEdit(expense)}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDelete(expense.id)}
+                              disabled={deleteExpense.isPending}
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </React.Fragment>
+              ))
+            )}
           </TableBody>
         </Table>
       </div>
@@ -266,7 +383,7 @@ export default function ExpensesPage() {
               <Label htmlFor="exp-category">Category</Label>
               <Select
                 value={formCategory}
-                onValueChange={(v) => setFormCategory(v as MockExpense["category"])}
+                onValueChange={(v) => setFormCategory(v as ExpenseCategory)}
               >
                 <SelectTrigger id="exp-category">
                   <SelectValue />
@@ -346,8 +463,9 @@ export default function ExpensesPage() {
             </Button>
             <Button
               onClick={handleSave}
-              disabled={!formDescription || !formAmount || !formDate}
+              disabled={!formDescription || !formAmount || !formDate || isMutating}
             >
+              {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {editingId ? "Update" : "Save"}
             </Button>
           </SheetFooter>
