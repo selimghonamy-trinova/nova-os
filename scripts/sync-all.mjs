@@ -29,6 +29,19 @@ const sql = postgres(DATABASE_URL, { max: 3 });
 
 async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
+// Parse the Shopify Link header and return ONLY the next-page cursor (never previous).
+function parseNextPageInfo(linkHeader) {
+  if (!linkHeader) return null;
+  // Link header format: <url1>; rel="previous", <url2>; rel="next"
+  for (const part of linkHeader.split(",")) {
+    if (part.includes('rel="next"')) {
+      const match = part.match(/[?&]page_info=([^>&]+)/);
+      return match ? decodeURIComponent(match[1]) : null;
+    }
+  }
+  return null;
+}
+
 // Rate-limited Shopify fetch — respects X-Shopify-Shop-Api-Call-Limit header
 async function shopifyFetch(url, retries = 3) {
   for (let attempt = 0; attempt < retries; attempt++) {
@@ -101,12 +114,8 @@ async function syncProducts() {
       total++;
     }
 
-    const linkHeader = res.headers.get("link");
-    if (linkHeader && linkHeader.includes('rel="next"')) {
-      const match = linkHeader.match(/page_info=([^>&]*)/);
-      pageInfo = match ? match[1] : null;
-      if (!pageInfo) break;
-    } else break;
+    pageInfo = parseNextPageInfo(res.headers.get("link"));
+    if (!pageInfo) break;
 
     process.stdout.write(`   ${total} products...\r`);
   }
@@ -208,12 +217,8 @@ async function syncOrders() {
       total++;
     }
 
-    const linkHeader = res.headers.get("link");
-    if (linkHeader && linkHeader.includes('rel="next"')) {
-      const match = linkHeader.match(/page_info=([^>&]*)/);
-      pageInfo = match ? match[1] : null;
-      if (!pageInfo) break;
-    } else break;
+    pageInfo = parseNextPageInfo(res.headers.get("link"));
+    if (!pageInfo) break;
 
     process.stdout.write(`   ${total} orders processed...\r`);
   }

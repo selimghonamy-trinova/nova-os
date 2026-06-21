@@ -31,7 +31,7 @@ app.get("/", requireRole("analytics:ads", "r"), async (c) => {
 app.post("/", requireRole("analytics:ads", "rw"), async (c) => {
   const db = c.get("db");
   const body = await c.req.json<{ campaignId: string; productId: string }>();
-  const orgId = c.get("orgId");
+  const orgId = c.get("claims").orgId;
 
   const [mapping] = await db
     .insert(campaignProductMappings)
