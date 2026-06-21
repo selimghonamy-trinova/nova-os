@@ -7,3 +7,5 @@ dist/
 cdk.out/
 coverage/
 .next/
+apps/web/tsconfig.tsbuildinfo
+*.tsbuildinfo
