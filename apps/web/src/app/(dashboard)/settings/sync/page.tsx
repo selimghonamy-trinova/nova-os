@@ -29,7 +29,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MOCK_SYNC_LOGS, type MockSyncLog } from "@/lib/mock-data";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useSyncLogs } from "@/lib/hooks/use-settings";
+
+/* ---------- Types ---------- */
+
+interface SyncLog {
+  id: string;
+  source: "shopify" | "bosta" | "meta";
+  syncType: "webhook" | "poll" | "backfill";
+  status: "completed" | "failed" | "in_progress";
+  recordsProcessed: number;
+  errorMessage: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  duration: string;
+}
 
 /* ---------- Source config ---------- */
 
@@ -70,7 +85,7 @@ const syncTypeConfig = {
 
 /* ---------- Derived summary ---------- */
 
-function getSyncSummary(logs: MockSyncLog[]) {
+function getSyncSummary(logs: SyncLog[]) {
   const now = new Date();
   const todayStart = new Date(now);
   todayStart.setHours(0, 0, 0, 0);
@@ -88,21 +103,19 @@ function getSyncSummary(logs: MockSyncLog[]) {
 
   for (const log of logs) {
     const src = summaries[log.source];
+    if (!src) continue;
     const startedAt = new Date(log.startedAt);
 
-    // Track last sync per source
     if (!src.lastSync || startedAt > new Date(src.lastSync)) {
       src.lastSync = log.startedAt;
     }
 
-    // Today's counts
     if (startedAt >= todayStart) {
-      src.recordsToday += log.recordsProcessed;
+      src.recordsToday += Number(log.recordsProcessed);
       if (log.status === "failed") src.errorsToday++;
     }
   }
 
-  // Determine status
   for (const key of Object.keys(summaries) as SourceKey[]) {
     const src = summaries[key];
     if (src.errorsToday > 2) {
@@ -115,7 +128,7 @@ function getSyncSummary(logs: MockSyncLog[]) {
   return summaries;
 }
 
-/* ---------- Webhook health (Shopify-only) ---------- */
+/* ---------- Webhook health (Shopify-only, static) ---------- */
 
 const webhookHealth = {
   events: [
@@ -131,15 +144,23 @@ const webhookHealth = {
 /* ---------- Page ---------- */
 
 export default function SyncMonitoringPage() {
+  const { data: syncResponse, isLoading, isError, error } = useSyncLogs();
+
+  const syncLogs: SyncLog[] = React.useMemo(() => {
+    if (!syncResponse) return [];
+    const raw = Array.isArray(syncResponse) ? syncResponse : (syncResponse as any)?.data ?? [];
+    return raw as SyncLog[];
+  }, [syncResponse]);
+
   const [sourceFilter, setSourceFilter] = React.useState<"all" | SourceKey>("all");
   const [statusFilter, setStatusFilter] = React.useState<"all" | "completed" | "failed">("all");
   const [forceSyncing, setForceSyncing] = React.useState<Record<string, boolean>>({});
   const [toast, setToast] = React.useState<string | null>(null);
 
-  const summary = React.useMemo(() => getSyncSummary(MOCK_SYNC_LOGS), []);
+  const summary = React.useMemo(() => getSyncSummary(syncLogs), [syncLogs]);
 
   const filteredLogs = React.useMemo(() => {
-    let logs = MOCK_SYNC_LOGS;
+    let logs = syncLogs;
     if (sourceFilter !== "all") {
       logs = logs.filter((l) => l.source === sourceFilter);
     }
@@ -147,7 +168,7 @@ export default function SyncMonitoringPage() {
       logs = logs.filter((l) => l.status === statusFilter);
     }
     return logs.slice(0, 50);
-  }, [sourceFilter, statusFilter]);
+  }, [syncLogs, sourceFilter, statusFilter]);
 
   function handleForceSync(source: SourceKey) {
     setForceSyncing((prev) => ({ ...prev, [source]: true }));
@@ -288,105 +309,117 @@ export default function SyncMonitoringPage() {
           </div>
         </CardHeader>
         <CardContent>
-          <div className="rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Records</TableHead>
-                  <TableHead className="text-right">Duration</TableHead>
-                  <TableHead>Error</TableHead>
-                  <TableHead className="w-[80px]"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredLogs.length === 0 ? (
+          {isLoading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-12 w-full" />
+              ))}
+            </div>
+          ) : isError ? (
+            <p className="text-sm text-destructive text-center py-8">
+              Failed to load sync logs: {error?.message ?? "Unknown error"}
+            </p>
+          ) : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
-                      No sync logs match the current filters.
-                    </TableCell>
+                    <TableHead>Time</TableHead>
+                    <TableHead>Source</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Records</TableHead>
+                    <TableHead className="text-right">Duration</TableHead>
+                    <TableHead>Error</TableHead>
+                    <TableHead className="w-[80px]"></TableHead>
                   </TableRow>
-                ) : (
-                  filteredLogs.map((log) => {
-                    const src = sourceConfig[log.source];
-                    const st = syncTypeConfig[log.syncType];
-                    return (
-                      <TableRow key={log.id}>
-                        <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                          {formatRelativeDate(log.startedAt)}
-                        </TableCell>
-                        <TableCell>
-                          <Badge className={cn("gap-1", src.badgeClass)} variant="outline">
-                            {src.label}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={st.variant}>{st.label}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          {log.status === "completed" && (
-                            <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 text-sm">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Success
-                            </span>
-                          )}
-                          {log.status === "failed" && (
-                            <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 text-sm">
-                              <XCircle className="h-3.5 w-3.5" />
-                              Failed
-                            </span>
-                          )}
-                          {log.status === "in_progress" && (
-                            <span className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 text-sm">
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              In Progress
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right text-sm">
-                          {log.recordsProcessed}
-                        </TableCell>
-                        <TableCell className="text-right text-sm text-muted-foreground">
-                          {log.duration}
-                        </TableCell>
-                        <TableCell className="max-w-[200px]">
-                          {log.errorMessage ? (
-                            <span
-                              className="text-sm text-red-600 dark:text-red-400 truncate block"
-                              title={log.errorMessage}
-                            >
-                              {log.errorMessage}
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground text-sm">&mdash;</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {log.status === "failed" && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 text-xs"
-                              onClick={() => handleRetry(log.id)}
-                            >
-                              Retry
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-                )}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {filteredLogs.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                        No sync logs yet.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredLogs.map((log) => {
+                      const src = sourceConfig[log.source];
+                      const st = syncTypeConfig[log.syncType] ?? { label: log.syncType, variant: "outline" as const };
+                      return (
+                        <TableRow key={log.id}>
+                          <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                            {formatRelativeDate(log.startedAt)}
+                          </TableCell>
+                          <TableCell>
+                            <Badge className={cn("gap-1", src?.badgeClass)} variant="outline">
+                              {src?.label ?? log.source}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={st.variant}>{st.label}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            {log.status === "completed" && (
+                              <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 text-sm">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Success
+                              </span>
+                            )}
+                            {log.status === "failed" && (
+                              <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 text-sm">
+                                <XCircle className="h-3.5 w-3.5" />
+                                Failed
+                              </span>
+                            )}
+                            {log.status === "in_progress" && (
+                              <span className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 text-sm">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                In Progress
+                              </span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right text-sm">
+                            {Number(log.recordsProcessed)}
+                          </TableCell>
+                          <TableCell className="text-right text-sm text-muted-foreground">
+                            {log.duration}
+                          </TableCell>
+                          <TableCell className="max-w-[200px]">
+                            {log.errorMessage ? (
+                              <span
+                                className="text-sm text-red-600 dark:text-red-400 truncate block"
+                                title={log.errorMessage}
+                              >
+                                {log.errorMessage}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground text-sm">&mdash;</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {log.status === "failed" && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 text-xs"
+                                onClick={() => handleRetry(log.id)}
+                              >
+                                Retry
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Webhook Health — Shopify */}
+      {/* Webhook Health -- Shopify */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Webhook Health (Shopify)</CardTitle>

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Store, Truck, BarChart3, ChevronDown, ChevronUp, Plus, X } from "lucide-react";
+import { Store, Truck, BarChart3, ChevronDown, ChevronUp, Plus, X, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,14 +42,8 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { formatCurrency } from "@/lib/utils";
-import {
-  campaignsData,
-  productsData,
-  MOCK_CAMPAIGN_MAPPINGS,
-  type MockCampaignMapping,
-} from "@/lib/mock-data";
 
-/* ---------- mock data ---------- */
+/* ---------- local types ---------- */
 
 interface IntegrationState {
   status: IntegrationStatus;
@@ -57,7 +51,15 @@ interface IntegrationState {
   lastSync?: string;
 }
 
-const mockShippingZones = [
+interface CampaignMapping {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  productId: string;
+  productTitle: string;
+}
+
+const shippingZones = [
   { zone: "Cairo", baseRate: 45, codFee: 10, delivery: "1-2 days" },
   { zone: "Alexandria", baseRate: 55, codFee: 10, delivery: "2-3 days" },
   { zone: "Delta", baseRate: 65, codFee: 15, delivery: "2-4 days" },
@@ -88,11 +90,9 @@ export default function SettingsIntegrationsPage() {
 
   const [bostaExpanded, setBostaExpanded] = React.useState(false);
 
-  // Campaign → Product mapping state
-  const [mappings, setMappings] = React.useState<MockCampaignMapping[]>(MOCK_CAMPAIGN_MAPPINGS);
+  // Campaign -> Product mapping state (local, no API data since Meta is disconnected)
+  const [mappings, setMappings] = React.useState<CampaignMapping[]>([]);
   const [dialogOpen, setDialogOpen] = React.useState(false);
-  const [selectedCampaignId, setSelectedCampaignId] = React.useState<string>("");
-  const [selectedProductIds, setSelectedProductIds] = React.useState<Set<string>>(new Set());
 
   function connect(key: string, details: string) {
     setIntegrations((prev) => ({
@@ -112,56 +112,17 @@ export default function SettingsIntegrationsPage() {
     setMappings((prev) => prev.filter((m) => m.id !== id));
   }
 
-  function handleSaveMappings() {
-    if (!selectedCampaignId || selectedProductIds.size === 0) return;
-    const campaign = campaignsData.find((c) => c.id === selectedCampaignId);
-    if (!campaign) return;
-
-    const newMappings: MockCampaignMapping[] = [];
-    selectedProductIds.forEach((productId) => {
-      const product = productsData.find((p) => p.id === productId);
-      if (!product) return;
-      // skip if mapping already exists
-      const exists = mappings.some(
-        (m) => m.campaignId === selectedCampaignId && m.productId === productId
-      );
-      if (exists) return;
-      newMappings.push({
-        id: `map-${Date.now()}-${productId}`,
-        campaignId: selectedCampaignId,
-        campaignName: campaign.name,
-        productId,
-        productTitle: product.name,
-      });
-    });
-
-    setMappings((prev) => [...prev, ...newMappings]);
-    setDialogOpen(false);
-    setSelectedCampaignId("");
-    setSelectedProductIds(new Set());
-  }
-
-  function toggleProduct(productId: string) {
-    setSelectedProductIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(productId)) {
-        next.delete(productId);
-      } else {
-        next.add(productId);
-      }
-      return next;
-    });
-  }
-
   // Group mappings by campaign
   const groupedMappings = React.useMemo(() => {
-    const groups: Record<string, MockCampaignMapping[]> = {};
+    const groups: Record<string, CampaignMapping[]> = {};
     for (const m of mappings) {
       if (!groups[m.campaignId]) groups[m.campaignId] = [];
       groups[m.campaignId].push(m);
     }
     return groups;
   }, [mappings]);
+
+  const isMetaConnected = integrations.meta?.status === "connected";
 
   return (
     <div className="space-y-6">
@@ -225,7 +186,7 @@ export default function SettingsIntegrationsPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {mockShippingZones.map((zone) => (
+                      {shippingZones.map((zone) => (
                         <TableRow key={zone.zone}>
                           <TableCell className="text-xs font-medium">
                             {zone.zone}
@@ -263,7 +224,7 @@ export default function SettingsIntegrationsPage() {
         />
       </div>
 
-      {/* Campaign → Product Mapping */}
+      {/* Campaign -> Product Mapping */}
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -273,85 +234,41 @@ export default function SettingsIntegrationsPage() {
                 Map ad campaigns to products to calculate per-product CAC (Customer Acquisition Cost)
               </CardDescription>
             </div>
-            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm">
-                  <Plus className="h-4 w-4 mr-1" />
-                  Add Mapping
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Add Campaign &rarr; Product Mapping</DialogTitle>
-                  <DialogDescription>
-                    Select a campaign and the products it promotes. Ad spend will be split equally across mapped products.
-                  </DialogDescription>
-                </DialogHeader>
-
-                <div className="space-y-4 py-4">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">Campaign</label>
-                    <Select value={selectedCampaignId} onValueChange={setSelectedCampaignId}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select a campaign" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {campaignsData.map((c) => (
-                          <SelectItem key={c.id} value={c.id}>
-                            {c.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">Products</label>
-                    <div className="max-h-[240px] overflow-y-auto rounded-md border p-3 space-y-2">
-                      {productsData.map((p) => {
-                        const alreadyMapped = mappings.some(
-                          (m) => m.campaignId === selectedCampaignId && m.productId === p.id
-                        );
-                        return (
-                          <label
-                            key={p.id}
-                            className={cn(
-                              "flex items-center gap-3 rounded-md px-2 py-1.5 text-sm cursor-pointer hover:bg-accent",
-                              alreadyMapped && "opacity-50 cursor-not-allowed"
-                            )}
-                          >
-                            <Checkbox
-                              checked={selectedProductIds.has(p.id)}
-                              onCheckedChange={() => toggleProduct(p.id)}
-                              disabled={alreadyMapped}
-                            />
-                            <span>{p.name}</span>
-                            {alreadyMapped && (
-                              <Badge variant="secondary" className="text-[10px] ml-auto">
-                                Already mapped
-                              </Badge>
-                            )}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                <DialogFooter>
-                  <Button
-                    onClick={handleSaveMappings}
-                    disabled={!selectedCampaignId || selectedProductIds.size === 0}
-                  >
-                    Save Mappings
+            {isMetaConnected && (
+              <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button size="sm">
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Mapping
                   </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Add Campaign &rarr; Product Mapping</DialogTitle>
+                    <DialogDescription>
+                      Select a campaign and the products it promotes. Ad spend will be split equally across mapped products.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="py-8 text-center text-muted-foreground text-sm">
+                    No campaigns available. Campaign data will appear once Meta Ads syncs.
+                  </div>
+                  <DialogFooter>
+                    <Button disabled>Save Mappings</Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            )}
           </div>
         </CardHeader>
         <CardContent>
-          {mappings.length === 0 ? (
+          {!isMetaConnected ? (
+            <div className="flex items-center gap-3 rounded-lg border border-dashed p-6 text-center justify-center">
+              <Info className="h-5 w-5 text-muted-foreground shrink-0" />
+              <p className="text-sm text-muted-foreground">
+                Connect Meta Ads to configure campaign mappings.
+              </p>
+            </div>
+          ) : mappings.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">
               No campaign-product mappings yet. Click &quot;Add Mapping&quot; to get started.
             </p>
