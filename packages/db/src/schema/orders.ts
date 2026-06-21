@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp, numeric, integer, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, text, timestamp, numeric, integer, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { organizations } from "./organizations.js";
 
 export const orders = pgTable(
@@ -21,6 +21,8 @@ export const orders = pgTable(
     totalDiscounts: numeric("total_discounts", { precision: 12, scale: 2 }).notNull().default("0"),
     totalShipping: numeric("total_shipping", { precision: 12, scale: 2 }).notNull().default("0"),
     currency: varchar("currency", { length: 3 }).notNull().default("EGP"),
+    notes: text("notes"),
+    tags: varchar("tags", { length: 1000 }),
     placedAt: timestamp("placed_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     novaOsNumber: integer("nova_os_number").notNull(),

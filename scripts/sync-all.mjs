@@ -93,12 +93,16 @@ async function syncProducts() {
     if (!products.length) break;
 
     for (const p of products) {
+      const imageUrl = p.image?.src || p.images?.[0]?.src || null;
+      const tags = p.tags || null;
+      const handle = p.handle || null;
       const [product] = await sql`
-        INSERT INTO products (org_id, shopify_product_id, title, status, vendor, product_type)
-        VALUES (${ORG_ID}, ${String(p.id)}, ${p.title}, ${p.status}, ${p.vendor}, ${p.product_type})
+        INSERT INTO products (org_id, shopify_product_id, title, status, vendor, product_type, image_url, tags, handle)
+        VALUES (${ORG_ID}, ${String(p.id)}, ${p.title}, ${p.status}, ${p.vendor}, ${p.product_type}, ${imageUrl}, ${tags}, ${handle})
         ON CONFLICT (org_id, shopify_product_id) DO UPDATE SET
           title = EXCLUDED.title, status = EXCLUDED.status, vendor = EXCLUDED.vendor,
-          product_type = EXCLUDED.product_type, updated_at = now()
+          product_type = EXCLUDED.product_type, image_url = EXCLUDED.image_url,
+          tags = EXCLUDED.tags, handle = EXCLUDED.handle, updated_at = now()
         RETURNING id
       `;
 
@@ -227,68 +231,192 @@ async function syncOrders() {
 
 // ─── Bosta ──────────────────────────────────────────────────────
 
-async function syncBosta() {
-  console.log("\n🚚 Syncing Bosta deliveries...");
-  let total = 0;
-  let page = 1;
+// Bosta shipping rate zones
+const CITY_ZONE = {
+  Cairo: "cairo_giza", Giza: "cairo_giza",
+  Alexandria: "alex_behira", Behira: "alex_behira",
+  Dakahlia: "delta_canal", "El Kalioubia": "delta_canal", Gharbia: "delta_canal",
+  "Kafr Alsheikh": "delta_canal", Monufia: "delta_canal", Sharqia: "delta_canal",
+  Damietta: "delta_canal", Ismailia: "delta_canal", "Port Said": "delta_canal", Suez: "delta_canal",
+  Fayoum: "near_upper", "Bani Suif": "near_upper", Menya: "near_upper", Assuit: "near_upper", Sohag: "near_upper",
+  Qena: "far_upper", Luxor: "far_upper", Aswan: "far_upper", "Red Sea": "far_upper", Matrouh: "far_upper",
+  "North Coast": "north_coast",
+  "North Sinai": "sinai", "South Sinai": "sinai", "New Valley": "sinai",
+};
 
-  // We need at least one order to link shipments to
-  const [firstOrder] = await sql`SELECT id FROM orders WHERE org_id = ${ORG_ID} ORDER BY placed_at DESC LIMIT 1`;
-  if (!firstOrder) {
-    console.log("   ⚠ No orders in DB, skipping Bosta sync");
-    return;
-  }
+const ZONE_RATES = {
+  cairo_giza:   { send: 62.7, exchange: 79.8, customer_return_pickup: 74.1, return_to_origin: 34.2 },
+  alex_behira:  { send: 67.3, exchange: 84.4, customer_return_pickup: 74.1, return_to_origin: 38.8 },
+  delta_canal:  { send: 75.2, exchange: 92.3, customer_return_pickup: 74.1, return_to_origin: 46.7 },
+  near_upper:   { send: 90.1, exchange: 107.2, customer_return_pickup: 74.1, return_to_origin: 61.6 },
+  far_upper:    { send: 102.6, exchange: 119.7, customer_return_pickup: 74.1, return_to_origin: 74.1 },
+  north_coast:  { send: 107.2, exchange: 124.3, customer_return_pickup: 74.1, return_to_origin: 78.7 },
+  sinai:        { send: 127.7, exchange: 144.8, customer_return_pickup: 74.1, return_to_origin: 99.2 },
+};
 
-  while (true) {
-    const res = await fetch(`https://app.bosta.co/api/v2/deliveries?pageNumber=${page}&pageSize=200`, {
-      headers: { Authorization: BOSTA_KEY },
-    });
+function calcShippingCost(city, shipmentType) {
+  const zone = CITY_ZONE[city];
+  if (!zone) return 0;
+  const rates = ZONE_RATES[zone];
+  return rates[shipmentType] || rates.send || 0;
+}
 
-    if (!res.ok) {
+function mapBostaStatus(stateCode, typeCode) {
+  // State 45 = delivered to customer, 46 = delivered back to business (return/exchange)
+  const statusMap = {
+    10: "pending",
+    21: "picked_up",
+    22: "in_transit",
+    24: "in_transit",
+    30: "in_transit",
+    41: "in_transit",
+    45: "delivered",
+    46: "returned",
+    48: "cancelled",
+    100: "cancelled",
+  };
+  return statusMap[stateCode] || "pending";
+}
+
+function mapBostaType(typeCode) {
+  const typeMap = {
+    10: "send",
+    20: "return_to_origin",
+    25: "customer_return_pickup",
+    30: "exchange",
+  };
+  return typeMap[typeCode] || "send";
+}
+
+async function bostaFetch(url, retries = 3) {
+  for (let attempt = 0; attempt < retries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: { Authorization: BOSTA_KEY },
+      });
+
       if (res.status === 429) {
         console.log("   ⏳ Bosta rate limited, waiting 5s...");
         await sleep(5000);
         continue;
       }
-      console.log(`   ⚠ Bosta API returned ${res.status}, stopping`);
+
+      if (!res.ok) throw new Error(`Bosta ${res.status}`);
+      return await res.json();
+    } catch (err) {
+      if (attempt < retries - 1) {
+        console.log(`   ⚠ Bosta fetch error: ${err.message}, retrying (${attempt + 1}/${retries})...`);
+        await sleep(2000);
+      } else {
+        throw err;
+      }
+    }
+  }
+}
+
+async function syncBosta() {
+  console.log("\n🚚 Syncing Bosta deliveries...");
+
+  // Build lookup: shopify_order_id → orders.id
+  const orderRows = await sql`SELECT id, shopify_order_id, order_number FROM orders WHERE org_id = ${ORG_ID}`;
+  const orderByShopifyId = new Map();
+  const orderByNumber = new Map();
+  for (const r of orderRows) {
+    orderByShopifyId.set(r.shopify_order_id, r.id);
+    orderByNumber.set(`#${r.order_number}`, r.id);
+  }
+  console.log(`   ${orderRows.length} orders in DB for linking`);
+
+  let total = 0;
+  let linked = 0;
+  let unlinked = 0;
+  let page = 1;
+
+  while (true) {
+    let data;
+    try {
+      data = await bostaFetch(`https://app.bosta.co/api/v0/deliveries?page=${page}&perPage=50`);
+    } catch (err) {
+      console.log(`   ⚠ Bosta API error on page ${page}: ${err.message}, stopping`);
       break;
     }
 
-    const data = await res.json();
-    const deliveries = data.data?.list || data.list || [];
+    const deliveries = data.deliveries || [];
     if (!deliveries.length) break;
 
     for (const d of deliveries) {
       const trackingNumber = d.trackingNumber || d._id;
-      const stateCode = String(d.state?.code || "");
-      const statusMap = {
-        "10": "pending", "20": "picked_up", "30": "in_transit",
-        "41": "in_transit", "45": "delivered", "46": "returned", "49": "cancelled",
-      };
-      const status = statusMap[stateCode] || "pending";
+      const stateCode = d.state?.code ?? 10;
+      const typeCode = d.type?.code ?? 10;
+      const status = mapBostaStatus(stateCode, typeCode);
+      const shipmentType = mapBostaType(typeCode);
+
+      // Link to order via shopifyInfo.orderId or businessReference
+      let orderId = null;
+      if (d.shopifyInfo?.orderId) {
+        orderId = orderByShopifyId.get(String(d.shopifyInfo.orderId)) || null;
+      }
+      if (!orderId && d.businessReference) {
+        const ref = d.businessReference.replace(/^wcky1m-jx:/, "");
+        orderId = orderByNumber.get(ref) || null;
+      }
+
+      if (orderId) linked++;
+      else unlinked++;
+
+      const deliveryTime = d.state?.deliveryTime || d.state?.delivering?.time || null;
+      const pickupTime = d.state?.pickedUpTime || d.pickupDate || null;
+      const receiverName = d.receiver?.fullName || null;
+      const receiverPhone = d.receiver?.phone || null;
+      const dropoffCity = d.dropOffAddress?.city?.name || null;
+      const dropoffAddr = d.dropOffAddress?.firstLine || null;
+      const shippingCost = calcShippingCost(dropoffCity, shipmentType);
 
       await sql`
-        INSERT INTO shipments (org_id, order_id, bosta_tracking_number, bosta_delivery_id, status,
-          cod_amount, cod_collected, shipped_at, delivered_at)
-        VALUES (
-          ${ORG_ID}, ${firstOrder.id}, ${trackingNumber}, ${d._id || null}, ${status},
-          ${String(d.cod || 0)}, ${String(d.collectedAmount || 0)},
-          ${d.pickupDate ? new Date(d.pickupDate) : null},
-          ${status === "delivered" && d.deliveryDate ? new Date(d.deliveryDate) : null}
+        INSERT INTO shipments (
+          org_id, order_id, bosta_tracking_number, bosta_delivery_id,
+          status, shipment_type, bosta_state_code, bosta_state_value,
+          cod_amount, cod_collected, shipping_cost,
+          receiver_name, receiver_phone, dropoff_city, dropoff_address,
+          business_reference, attempts_count,
+          shipped_at, delivered_at
+        ) VALUES (
+          ${ORG_ID}, ${orderId}, ${trackingNumber}, ${d._id || null},
+          ${status}, ${shipmentType}, ${stateCode}, ${d.state?.value || null},
+          ${String(d.cod || 0)}, ${String(d.collectedAmount || 0)}, ${String(shippingCost)},
+          ${receiverName}, ${receiverPhone}, ${dropoffCity}, ${dropoffAddr},
+          ${d.businessReference || null}, ${d.attemptsCount || 0},
+          ${pickupTime ? new Date(pickupTime) : null},
+          ${status === "delivered" && deliveryTime ? new Date(deliveryTime) : null}
         )
         ON CONFLICT (org_id, bosta_tracking_number) DO UPDATE SET
-          status = EXCLUDED.status, cod_collected = EXCLUDED.cod_collected,
-          delivered_at = EXCLUDED.delivered_at, updated_at = now()
+          status = EXCLUDED.status,
+          shipment_type = EXCLUDED.shipment_type,
+          bosta_state_code = EXCLUDED.bosta_state_code,
+          bosta_state_value = EXCLUDED.bosta_state_value,
+          cod_collected = EXCLUDED.cod_collected,
+          shipping_cost = EXCLUDED.shipping_cost,
+          receiver_name = EXCLUDED.receiver_name,
+          receiver_phone = EXCLUDED.receiver_phone,
+          dropoff_city = EXCLUDED.dropoff_city,
+          dropoff_address = EXCLUDED.dropoff_address,
+          business_reference = EXCLUDED.business_reference,
+          attempts_count = EXCLUDED.attempts_count,
+          delivered_at = EXCLUDED.delivered_at,
+          order_id = COALESCE(EXCLUDED.order_id, shipments.order_id),
+          updated_at = now()
       `;
       total++;
     }
 
-    if (deliveries.length < 200) break;
+    if (deliveries.length < 50) break;
     page++;
-    process.stdout.write(`   ${total} shipments (page ${page})...\r`);
-    await sleep(500); // Be nice to Bosta API
+    if (page % 10 === 0) {
+      process.stdout.write(`   ${total} shipments (page ${page})...\r`);
+    }
+    await sleep(300);
   }
-  console.log(`   ✓ ${total} shipments synced`);
+  console.log(`   ✓ ${total} shipments synced (${linked} linked to orders, ${unlinked} unlinked)`);
 }
 
 // ─── Main ───────────────────────────────────────────────────────

@@ -50,6 +50,44 @@ app.get("/products/:id", requireRole("inventory", "r"), async (c) => {
   return c.json({ ...product, variants: productVariants, costInputs: costs });
 });
 
+/** Update product status, title, vendor, tags */
+app.patch("/products/:id", requireRole("inventory:edit", "rw"), async (c) => {
+  const db = c.get("db");
+  const id = c.req.param("id");
+  const body = await c.req.json();
+
+  const updates: Record<string, any> = { updatedAt: new Date() };
+  if (body.title !== undefined) updates.title = body.title;
+  if (body.status !== undefined) updates.status = body.status;
+  if (body.vendor !== undefined) updates.vendor = body.vendor;
+  if (body.productType !== undefined) updates.productType = body.productType;
+  if (body.tags !== undefined) updates.tags = body.tags;
+
+  const [updated] = await db.update(products).set(updates).where(eq(products.id, id)).returning();
+  if (!updated) return c.json({ error: "Not Found", message: "Product not found", correlationId: crypto.randomUUID() }, 404);
+
+  return c.json(updated);
+});
+
+/** Update variant price, inventory, SKU */
+app.patch("/variants/:id", requireRole("inventory:edit", "rw"), async (c) => {
+  const db = c.get("db");
+  const id = c.req.param("id");
+  const body = await c.req.json();
+
+  const updates: Record<string, any> = {};
+  if (body.price !== undefined) updates.price = String(body.price);
+  if (body.compareAtPrice !== undefined) updates.compareAtPrice = body.compareAtPrice ? String(body.compareAtPrice) : null;
+  if (body.inventoryQuantity !== undefined) updates.inventoryQuantity = body.inventoryQuantity;
+  if (body.sku !== undefined) updates.sku = body.sku;
+  if (body.barcode !== undefined) updates.barcode = body.barcode;
+
+  const [updated] = await db.update(variants).set(updates).where(eq(variants.id, id)).returning();
+  if (!updated) return c.json({ error: "Not Found", message: "Variant not found", correlationId: crypto.randomUUID() }, 404);
+
+  return c.json(updated);
+});
+
 app.post("/costs", requireRole("inventory:costs", "rw"), async (c) => {
   const db = c.get("db");
   const claims = c.get("claims");

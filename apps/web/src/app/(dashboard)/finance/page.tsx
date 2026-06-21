@@ -65,7 +65,8 @@ function buildPlSections(data: any) {
         items: [
           { label: "Product Costs (COGS)", amount: -(Number(cogs.productCost) || 0), indent: true },
           { label: "Packaging Materials", amount: -(Number(cogs.packaging) || 0), indent: true },
-          { label: "Shipping", amount: -(Number(cogs.shipping) || 0), indent: true },
+          { label: `Bosta Shipping — Delivery (${cogs.deliveredShipments || 0} shipments)`, amount: -(Number(cogs.shippingDelivery) || 0), indent: true },
+          { label: `Bosta Shipping — Returns/Exchange (${cogs.returnedShipments || 0} shipments)`, amount: -(Number(cogs.shippingReturns) || 0), indent: true },
         ],
         total: {
           label: "Gross Profit",

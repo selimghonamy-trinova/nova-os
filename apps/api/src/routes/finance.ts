@@ -56,9 +56,15 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
     .leftJoin(costInputs, eq(costInputs.variantId, orderLineItems.variantId))
     .where(orderRange);
 
-  // Bosta shipping cost (actual)
+  // Bosta shipping cost (actual, from zone-based rates)
   const [ship] = await db
-    .select({ shippingCost: sql<string>`coalesce(sum(${shipments.codAmount} * 0), 0)` })
+    .select({
+      shippingCost: sql<string>`coalesce(sum(${shipments.shippingCost}), 0)`,
+      deliveryCost: sql<string>`coalesce(sum(${shipments.shippingCost}) filter (where ${shipments.shipmentType} = 'send'), 0)`,
+      returnCost: sql<string>`coalesce(sum(${shipments.shippingCost}) filter (where ${shipments.shipmentType} != 'send'), 0)`,
+      deliveredCount: sql<string>`count(*) filter (where ${shipments.status} = 'delivered')`,
+      returnedCount: sql<string>`count(*) filter (where ${shipments.status} = 'returned')`,
+    })
     .from(shipments);
 
   // Ad spend
@@ -129,6 +135,10 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
       productCost: cogsRow.cogs,
       packaging: cogsRow.packaging,
       shipping: ship.shippingCost,
+      shippingDelivery: ship.deliveryCost,
+      shippingReturns: ship.returnCost,
+      deliveredShipments: Number(ship.deliveredCount),
+      returnedShipments: Number(ship.returnedCount),
       total: cogsTotal,
     },
     marketing: {

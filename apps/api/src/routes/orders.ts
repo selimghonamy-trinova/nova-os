@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { eq, desc, asc, sql, and, gte, lte, or, ilike } from "drizzle-orm";
-import { orders, orderLineItems } from "@nova-os/db";
+import { orders, orderLineItems, shipments, refundsReturns } from "@nova-os/db";
 import { requireRole, type HonoEnv } from "@nova-os/auth";
 import { orderListParamsSchema } from "@nova-os/shared";
 import type { Database } from "@nova-os/db";
@@ -59,9 +59,32 @@ app.get("/:id", requireRole("orders", "r"), async (c) => {
   const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   if (!order) return c.json({ error: "Not Found", message: "Order not found", correlationId: crypto.randomUUID() }, 404);
 
-  const lineItems = await db.select().from(orderLineItems).where(eq(orderLineItems.orderId, id));
+  const [lineItems, orderShipments, orderRefunds] = await Promise.all([
+    db.select().from(orderLineItems).where(eq(orderLineItems.orderId, id)),
+    db.select().from(shipments).where(eq(shipments.orderId, id)),
+    db.select().from(refundsReturns).where(eq(refundsReturns.orderId, id)),
+  ]);
 
-  return c.json({ ...order, lineItems });
+  return c.json({ ...order, lineItems, shipments: orderShipments, refunds: orderRefunds });
+});
+
+/** Update order notes, tags, status */
+app.patch("/:id", requireRole("orders:edit", "rw"), async (c) => {
+  const db = c.get("db");
+  const id = c.req.param("id");
+  const body = await c.req.json();
+
+  const updates: Record<string, any> = { updatedAt: new Date() };
+  if (body.notes !== undefined) updates.notes = body.notes;
+  if (body.tags !== undefined) updates.tags = body.tags;
+  if (body.status) updates.status = body.status;
+  if (body.financialStatus) updates.financialStatus = body.financialStatus;
+  if (body.fulfillmentStatus) updates.fulfillmentStatus = body.fulfillmentStatus;
+
+  const [updated] = await db.update(orders).set(updates).where(eq(orders.id, id)).returning();
+  if (!updated) return c.json({ error: "Not Found", message: "Order not found", correlationId: crypto.randomUUID() }, 404);
+
+  return c.json(updated);
 });
 
 export default app;
