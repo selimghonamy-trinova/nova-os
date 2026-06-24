@@ -15,5 +15,6 @@ export const employees = pgTable("employees", {
   commissionValue: numeric("commission_value", { precision: 12, scale: 4 }),
   notes: text("notes"),
   isActive: boolean("is_active").notNull().default(true),
+  lastPaidAt: timestamp("last_paid_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

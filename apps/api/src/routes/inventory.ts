@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, desc, asc, sql, ilike } from "drizzle-orm";
+import { eq, desc, asc, sql, ilike, and } from "drizzle-orm";
 import { products, variants, costInputs } from "@nova-os/db";
 import { requireRole, type HonoEnv } from "@nova-os/auth";
 import { productListParamsSchema, costInputCreateSchema } from "@nova-os/shared";
@@ -14,7 +14,10 @@ app.get("/products", requireRole("inventory", "r"), async (c) => {
   const params = productListParamsSchema.parse(c.req.query());
   const offset = (params.page - 1) * params.limit;
 
-  const where = params.search ? ilike(products.title, `%${params.search}%`) : undefined;
+  const conditions = [];
+  if (params.search) conditions.push(ilike(products.title, `%${params.search}%`));
+  if (params.status) conditions.push(eq(products.status, params.status));
+  const where = conditions.length > 0 ? and(...conditions) : undefined;
   const sortCol = params.sortBy === "created_at" ? products.createdAt : products.title;
   const sortDir = params.sortOrder === "asc" ? asc : desc;
 
@@ -44,7 +47,10 @@ app.get("/products/:id", requireRole("inventory", "r"), async (c) => {
 
   let costs: typeof costInputs.$inferSelect[] = [];
   if (variantIds.length > 0) {
-    costs = await db.select().from(costInputs).where(sql`${costInputs.variantId} = ANY(${variantIds})`);
+    costs = await db
+      .select()
+      .from(costInputs)
+      .where(sql`${costInputs.variantId} IN (${sql.join(variantIds.map(id => sql`${id}`), sql`, `)})`);
   }
 
   return c.json({ ...product, variants: productVariants, costInputs: costs });
@@ -86,6 +92,40 @@ app.patch("/variants/:id", requireRole("inventory:edit", "rw"), async (c) => {
   if (!updated) return c.json({ error: "Not Found", message: "Variant not found", correlationId: crypto.randomUUID() }, 404);
 
   return c.json(updated);
+});
+
+/** Add a new variant to a product */
+app.post("/products/:id/variants", requireRole("inventory:edit", "rw"), async (c) => {
+  const db = c.get("db");
+  const claims = c.get("claims");
+  const productId = c.req.param("id");
+  const body = await c.req.json();
+
+  const [variant] = await db
+    .insert(variants)
+    .values({
+      orgId: claims.orgId,
+      productId,
+      shopifyVariantId: `manual-${Date.now()}`,
+      title: body.title || "New Variant",
+      sku: body.sku || null,
+      price: String(body.price || 0),
+      compareAtPrice: body.compareAtPrice ? String(body.compareAtPrice) : null,
+      inventoryQuantity: body.inventoryQuantity || 0,
+      barcode: body.barcode || null,
+    })
+    .returning();
+
+  return c.json(variant, 201);
+});
+
+/** Delete a variant */
+app.delete("/variants/:id", requireRole("inventory:edit", "rw"), async (c) => {
+  const db = c.get("db");
+  const id = c.req.param("id");
+  const [deleted] = await db.delete(variants).where(eq(variants.id, id)).returning();
+  if (!deleted) return c.json({ error: "Not Found" }, 404);
+  return c.json({ success: true });
 });
 
 app.post("/costs", requireRole("inventory:costs", "rw"), async (c) => {

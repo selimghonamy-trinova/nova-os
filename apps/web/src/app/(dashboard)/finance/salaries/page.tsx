@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Pencil, UserX, Loader2 } from "lucide-react";
+import { Plus, Pencil, UserX, Loader2, CheckCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,7 +36,10 @@ import {
   useSalaries,
   useCreateSalary,
   useUpdateSalary,
+  useDeleteSalary,
 } from "@/lib/hooks/use-finance";
+import { apiClient } from "@/lib/api-client";
+import { useQueryClient } from "@tanstack/react-query";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -52,6 +55,7 @@ interface Employee {
   commissionType: string | null;
   commissionValue: string | null;
   isActive: boolean;
+  lastPaidAt: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -91,6 +95,7 @@ export default function SalariesPage() {
   const { data: salariesData, isLoading, isError, error } = useSalaries();
   const createSalary = useCreateSalary();
   const updateSalary = useUpdateSalary();
+  const deleteSalary = useDeleteSalary();
 
   const employees: Employee[] = salariesData?.data ?? [];
 
@@ -108,7 +113,21 @@ export default function SalariesPage() {
   const [formCommValue, setFormCommValue] = React.useState("");
   const [formActive, setFormActive] = React.useState(true);
 
-  const isMutating = createSalary.isPending || updateSalary.isPending;
+  const qc = useQueryClient();
+  const [paying, setPaying] = React.useState<string | null>(null);
+  const isMutating = createSalary.isPending || updateSalary.isPending || deleteSalary.isPending;
+
+  async function handlePay(emp: Employee) {
+    setPaying(emp.id);
+    try {
+      await apiClient(`/api/salaries/${emp.id}/pay`, { method: "POST" });
+      qc.invalidateQueries({ queryKey: ["finance", "salaries"] });
+      qc.invalidateQueries({ queryKey: ["finance", "expenses"] });
+      qc.invalidateQueries({ queryKey: ["finance", "pnl"] });
+      showToast(`Paid ${emp.name}: ${formatCurrency(parseFloat(emp.baseSalary) + parseFloat(emp.allowances))}`);
+    } catch (err) { console.error(err); }
+    finally { setPaying(null); }
+  }
 
   // Metrics
   const activeEmployees = employees.filter((e) => e.isActive);
@@ -307,13 +326,14 @@ export default function SalariesPage() {
               <TableHead>Commission</TableHead>
               <TableHead className="text-right">Total (est.)</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Last Paid</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {employees.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
                   No employees added yet. Add your first team member to start tracking payroll.
                 </TableCell>
               </TableRow>
@@ -353,8 +373,23 @@ export default function SalariesPage() {
                       </Badge>
                     )}
                   </TableCell>
+                  <TableCell className="text-sm text-muted-foreground">
+                    {emp.lastPaidAt ? new Date(emp.lastPaidAt).toLocaleDateString("en-EG", { month: "short", day: "numeric" }) : "Never"}
+                  </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
+                      {emp.isActive && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-green-700 dark:text-green-400 border-green-500/30 hover:bg-green-500/10"
+                          onClick={() => handlePay(emp)}
+                          disabled={paying === emp.id}
+                        >
+                          <CheckCircle className="h-3.5 w-3.5 mr-1" />
+                          {paying === emp.id ? "Paying..." : "Paid"}
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -370,6 +405,15 @@ export default function SalariesPage() {
                         disabled={updateSalary.isPending}
                       >
                         <UserX className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => { if (confirm(`Delete ${emp.name}?`)) deleteSalary.mutate(emp.id, { onSuccess: () => showToast("Employee deleted") }); }}
+                        title="Delete"
+                        className="text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     </div>
                   </TableCell>

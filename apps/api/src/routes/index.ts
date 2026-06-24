@@ -10,3 +10,4 @@ export { default as salariesRoutes } from "./salaries.js";
 export { default as campaignMappingsRoutes } from "./campaign-mappings.js";
 export { default as syncLogsRoutes } from "./sync-logs.js";
 export { default as customersRoutes } from "./customers.js";
+export { default as returnsRoutes } from "./returns.js";

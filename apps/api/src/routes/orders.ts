@@ -37,7 +37,10 @@ app.get("/", requireRole("orders", "r"), async (c) => {
   const sortDir = params.sortOrder === "asc" ? asc : desc;
 
   const [data, countResult] = await Promise.all([
-    db.select().from(orders).where(where).orderBy(sortDir(sortCol)).limit(params.limit).offset(offset),
+    db.select({
+      ...orders,
+      shipmentCount: sql<number>`(select count(*) from shipments where shipments.order_id = ${orders.id})`,
+    }).from(orders).where(where).orderBy(sortDir(sortCol)).limit(params.limit).offset(offset),
     db.select({ count: sql<number>`count(*)` }).from(orders).where(where),
   ]);
 
@@ -49,6 +52,29 @@ app.get("/", requireRole("orders", "r"), async (c) => {
     page: params.page,
     limit: params.limit,
     totalPages: Math.ceil(total / params.limit),
+  });
+});
+
+/** Orders with problems — fulfilled but no Bosta shipment linked */
+app.get("/flagged", requireRole("orders", "r"), async (c) => {
+  const db = c.get("db");
+  const page = Number(c.req.query("page") || 1);
+  const limit = Number(c.req.query("limit") || 25);
+  const offset = (page - 1) * limit;
+
+  const flaggedCondition = sql`${orders.id} NOT IN (select order_id from shipments where order_id is not null)`;
+
+  const [data, countResult] = await Promise.all([
+    db.select().from(orders).where(flaggedCondition).orderBy(desc(orders.placedAt)).limit(limit).offset(offset),
+    db.select({ count: sql<number>`count(*)` }).from(orders).where(flaggedCondition),
+  ]);
+
+  return c.json({
+    data,
+    total: Number(countResult[0].count),
+    page,
+    limit,
+    totalPages: Math.ceil(Number(countResult[0].count) / limit),
   });
 });
 

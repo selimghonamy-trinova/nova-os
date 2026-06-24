@@ -81,9 +81,18 @@ export function useUpdateSalary() {
   return useMutation({
     mutationFn: ({ id, ...data }: any) =>
       apiClient<any>(`/api/salaries/${id}`, {
-        method: "PUT",
+        method: "PATCH",
         body: JSON.stringify(data),
       }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["finance", "salaries"] }),
+  });
+}
+
+export function useDeleteSalary() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiClient<any>(`/api/salaries/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["finance", "salaries"] }),
   });
 }

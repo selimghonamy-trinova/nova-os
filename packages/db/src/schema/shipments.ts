@@ -43,6 +43,7 @@ export const shipments = pgTable(
     attemptsCount: integer("attempts_count").default(0),
     shippingCost: numeric("shipping_cost", { precision: 12, scale: 2 }).default("0"),
     awbPdfS3Key: varchar("awb_pdf_s3_key", { length: 512 }),
+    bostaCreatedAt: timestamp("bosta_created_at", { withTimezone: true }),
     shippedAt: timestamp("shipped_at", { withTimezone: true }),
     deliveredAt: timestamp("delivered_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

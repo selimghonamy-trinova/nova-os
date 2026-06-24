@@ -60,6 +60,8 @@ export default function ProductDetailPage() {
   // Variant inline editing
   const [editingVariant, setEditingVariant] = React.useState<string | null>(null);
   const [variantEdits, setVariantEdits] = React.useState<Record<string, any>>({});
+  const [addingVariant, setAddingVariant] = React.useState(false);
+  const [newVariant, setNewVariant] = React.useState({ title: "", sku: "", price: "", inventoryQuantity: "0" });
 
   React.useEffect(() => {
     if (product) {
@@ -78,14 +80,28 @@ export default function ProductDetailPage() {
     });
   }
 
-  function getVariantCosts(variantId: string): CostEntry[] {
-    const productCosts: CostEntry[] = product?.costInputs ?? [];
-    const extra = localCosts[variantId] || [];
-    return [...productCosts, ...extra];
+  function getProductCosts(): CostEntry[] {
+    return product?.costInputs ?? [];
   }
 
-  function handleSaveCost(variantId: string, entry: CostEntry) {
-    setLocalCosts((prev) => ({ ...prev, [variantId]: [...(prev[variantId] || []), entry] }));
+  async function handleSaveProductCost(entry: CostEntry) {
+    const firstVariantId = product?.variants?.[0]?.id;
+    if (!firstVariantId) return;
+    try {
+      await apiClient("/api/inventory/costs", {
+        method: "POST",
+        body: JSON.stringify({
+          variantId: firstVariantId,
+          unitCost: Number(entry.unitCost),
+          shippingCost: Number(entry.shippingCost),
+          packagingCost: Number(entry.packagingCost),
+          effectiveDate: entry.effectiveDate,
+        }),
+      });
+      qc.invalidateQueries({ queryKey: ["products", params.id] });
+    } catch (err) {
+      console.error("Failed to save cost:", err);
+    }
     setAddingCostFor(null);
   }
 
@@ -119,6 +135,24 @@ export default function ProductDetailPage() {
     } catch (err) {
       console.error(err);
     }
+  }
+
+  async function addVariant() {
+    if (!newVariant.title) return;
+    try {
+      await apiClient(`/api/inventory/products/${params.id}/variants`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: newVariant.title,
+          sku: newVariant.sku,
+          price: Number(newVariant.price) || 0,
+          inventoryQuantity: Number(newVariant.inventoryQuantity) || 0,
+        }),
+      });
+      qc.invalidateQueries({ queryKey: ["products", params.id] });
+      setAddingVariant(false);
+      setNewVariant({ title: "", sku: "", price: "", inventoryQuantity: "0" });
+    } catch (err) { console.error(err); }
   }
 
   if (isLoading) {
@@ -235,10 +269,13 @@ export default function ProductDetailPage() {
 
       {/* Variants */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-base">
             Variants <Badge variant="secondary" className="ml-2 text-xs">{variants.length}</Badge>
           </CardTitle>
+          <Button variant="outline" size="sm" onClick={() => setAddingVariant(true)} disabled={addingVariant}>
+            <Plus className="h-4 w-4 mr-1" />Add Size
+          </Button>
         </CardHeader>
         <CardContent>
           {variants.length === 0 ? (
@@ -259,20 +296,41 @@ export default function ProductDetailPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
+                  {addingVariant && (
+                    <TableRow className="bg-blue-500/5">
+                      <TableCell></TableCell>
+                      <TableCell>
+                        <Select value={newVariant.title} onValueChange={(v) => setNewVariant(p => ({ ...p, title: v }))}>
+                          <SelectTrigger className="h-7 w-28 text-xs"><SelectValue placeholder="Size..." /></SelectTrigger>
+                          <SelectContent>
+                            {["XS", "S", "M", "L", "XL", "XXL", "One Size", "Free Size"].map(s => (
+                              <SelectItem key={s} value={s}>{s}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell><Input value={newVariant.sku} onChange={(e) => setNewVariant(p => ({ ...p, sku: e.target.value }))} placeholder="SKU" className="h-7 w-24 text-xs" /></TableCell>
+                      <TableCell className="text-right"><Input type="number" value={newVariant.price} onChange={(e) => setNewVariant(p => ({ ...p, price: e.target.value }))} placeholder="Price" className="h-7 w-24 text-xs text-right" /></TableCell>
+                      <TableCell></TableCell>
+                      <TableCell className="text-right"><Input type="number" value={newVariant.inventoryQuantity} onChange={(e) => setNewVariant(p => ({ ...p, inventoryQuantity: e.target.value }))} className="h-7 w-20 text-xs text-right" /></TableCell>
+                      <TableCell></TableCell>
+                      <TableCell>
+                        <div className="flex gap-1">
+                          <Button size="sm" variant="default" className="h-7 px-2 text-xs" onClick={addVariant}><Save className="h-3 w-3 mr-1" />Add</Button>
+                          <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setAddingVariant(false)}><X className="h-3 w-3" /></Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )}
                   {variants.map((variant) => {
-                    const isExpanded = expandedVariants.has(variant.id);
-                    const costs = getVariantCosts(variant.id);
-                    const isAdding = addingCostFor === variant.id;
                     const stock = Number(variant.inventoryQuantity);
                     const isEditingThis = editingVariant === variant.id;
                     const edits = variantEdits[variant.id] || {};
 
                     return (
                       <React.Fragment key={variant.id}>
-                        <TableRow className="cursor-pointer" onClick={() => toggleVariant(variant.id)}>
-                          <TableCell className="w-8">
-                            {isExpanded ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
-                          </TableCell>
+                        <TableRow>
+                          <TableCell className="w-8"></TableCell>
                           <TableCell className="font-medium">{variant.title}</TableCell>
                           <TableCell>
                             {isEditingThis ? (
@@ -309,60 +367,6 @@ export default function ProductDetailPage() {
                           </TableCell>
                         </TableRow>
 
-                        {isExpanded && (
-                          <TableRow className="bg-muted/30 hover:bg-muted/30">
-                            <TableCell colSpan={8} className="p-0">
-                              <div className="px-6 py-4 space-y-3">
-                                <div className="flex items-center justify-between">
-                                  <h4 className="text-sm font-medium">Cost History</h4>
-                                  {costs.length > 0 && (
-                                    <p className="text-xs text-muted-foreground">
-                                      Total COGS per unit: <span className="font-medium text-foreground">
-                                        {formatCurrency(Number(costs[costs.length - 1].unitCost) + Number(costs[costs.length - 1].shippingCost) + Number(costs[costs.length - 1].packagingCost))}
-                                      </span>
-                                    </p>
-                                  )}
-                                </div>
-                                <div className="rounded-md border">
-                                  <table className="w-full text-sm">
-                                    <thead>
-                                      <tr className="border-b text-left text-muted-foreground">
-                                        <th className="px-3 py-2 font-medium">Unit Cost</th>
-                                        <th className="px-3 py-2 font-medium">Shipping</th>
-                                        <th className="px-3 py-2 font-medium">Packaging</th>
-                                        <th className="px-3 py-2 font-medium">Effective Date</th>
-                                        <th className="px-3 py-2 font-medium">Total COGS</th>
-                                      </tr>
-                                    </thead>
-                                    <tbody>
-                                      {costs.length === 0 && !isAdding && (
-                                        <tr><td colSpan={5} className="px-3 py-4 text-center text-muted-foreground text-xs">No cost entries yet.</td></tr>
-                                      )}
-                                      {costs.map((cost, cIdx) => {
-                                        const cogsTotal = Number(cost.unitCost) + Number(cost.shippingCost) + Number(cost.packagingCost);
-                                        return (
-                                          <tr key={cIdx} className="border-b last:border-0">
-                                            <td className="px-3 py-2">{formatCurrency(cost.unitCost)}</td>
-                                            <td className="px-3 py-2">{formatCurrency(cost.shippingCost)}</td>
-                                            <td className="px-3 py-2">{formatCurrency(cost.packagingCost)}</td>
-                                            <td className="px-3 py-2">{new Date(cost.effectiveDate).toLocaleDateString("en-EG", { year: "numeric", month: "short", day: "numeric" })}</td>
-                                            <td className="px-3 py-2 font-medium">{formatCurrency(cogsTotal)}</td>
-                                          </tr>
-                                        );
-                                      })}
-                                      {isAdding && <CostInputForm onSave={(entry) => handleSaveCost(variant.id, entry)} onCancel={() => setAddingCostFor(null)} />}
-                                    </tbody>
-                                  </table>
-                                </div>
-                                {!isAdding && (
-                                  <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); setAddingCostFor(variant.id); }}>
-                                    <Plus className="h-4 w-4 mr-1" />Add Cost Entry
-                                  </Button>
-                                )}
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        )}
                       </React.Fragment>
                     );
                   })}
@@ -370,6 +374,59 @@ export default function ProductDetailPage() {
               </Table>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Product-Level Cost & Packaging */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="text-base">Product Cost & Packaging</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {(() => {
+            const costs = getProductCosts();
+            const isAdding = addingCostFor === "product";
+            return (
+              <div className="space-y-3">
+                <div className="rounded-md border">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-muted-foreground">
+                        <th className="px-3 py-2 font-medium">Unit Cost</th>
+                        <th className="px-3 py-2 font-medium">Shipping</th>
+                        <th className="px-3 py-2 font-medium">Packaging</th>
+                        <th className="px-3 py-2 font-medium">Effective Date</th>
+                        <th className="px-3 py-2 font-medium">Total COGS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {costs.length === 0 && !isAdding && (
+                        <tr><td colSpan={5} className="px-3 py-4 text-center text-muted-foreground text-xs">No cost entries yet. Add the product unit cost, shipping, and packaging cost.</td></tr>
+                      )}
+                      {costs.map((cost: CostEntry, cIdx: number) => {
+                        const cogsTotal = Number(cost.unitCost) + Number(cost.shippingCost) + Number(cost.packagingCost);
+                        return (
+                          <tr key={cIdx} className="border-b last:border-0">
+                            <td className="px-3 py-2">{formatCurrency(cost.unitCost)}</td>
+                            <td className="px-3 py-2">{formatCurrency(cost.shippingCost)}</td>
+                            <td className="px-3 py-2">{formatCurrency(cost.packagingCost)}</td>
+                            <td className="px-3 py-2">{new Date(cost.effectiveDate).toLocaleDateString("en-EG", { year: "numeric", month: "short", day: "numeric" })}</td>
+                            <td className="px-3 py-2 font-medium">{formatCurrency(cogsTotal)}</td>
+                          </tr>
+                        );
+                      })}
+                      {isAdding && <CostInputForm onSave={(entry) => handleSaveProductCost(entry)} onCancel={() => setAddingCostFor(null)} />}
+                    </tbody>
+                  </table>
+                </div>
+                {!isAdding && (
+                  <Button variant="outline" size="sm" onClick={() => setAddingCostFor("product")}>
+                    <Plus className="h-4 w-4 mr-1" />Add Cost Entry
+                  </Button>
+                )}
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
     </div>

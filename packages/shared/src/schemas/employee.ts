@@ -6,8 +6,8 @@ export const employeeCreateSchema = z.object({
   baseSalary: z.coerce.number().nonnegative(),
   payDay: z.coerce.number().int().min(1).max(28).default(1),
   allowances: z.coerce.number().nonnegative().default(0),
-  commissionType: z.enum(["percentage", "fixed_per_order"]).optional(),
-  commissionValue: z.coerce.number().nonnegative().optional(),
+  commissionType: z.enum(["percentage", "fixed_per_order"]).nullish(),
+  commissionValue: z.coerce.number().nonnegative().nullish(),
   notes: z.string().optional(),
   isActive: z.boolean().default(true),
 });

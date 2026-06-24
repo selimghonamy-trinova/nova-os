@@ -35,7 +35,9 @@ export async function apiClient<T>(
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ message: "Request failed" }));
-    throw new Error(error.message || `API error ${res.status}`);
+    const msg = error.message || `API error ${res.status}`;
+    console.error(`[API ${res.status}] ${fetchOptions.method || "GET"} ${path}:`, msg);
+    throw new Error(msg);
   }
 
   return res.json();

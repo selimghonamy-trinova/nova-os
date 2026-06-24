@@ -6,7 +6,7 @@ export const expenseCreateSchema = z.object({
   amount: z.coerce.number().positive(),
   date: z.string().date(),
   isRecurring: z.boolean().default(false),
-  recurringInterval: z.enum(["weekly", "monthly", "yearly"]).optional(),
+  recurringInterval: z.enum(["weekly", "monthly", "yearly"]).nullish(),
 });
 
 export const expenseUpdateSchema = expenseCreateSchema.partial();

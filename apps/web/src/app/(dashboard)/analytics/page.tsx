@@ -87,7 +87,7 @@ function waterfallColor(type: string) {
 export default function AnalyticsPage() {
   const today = new Date();
   const [range, setRange] = React.useState({
-    from: subDays(today, 29).toISOString(),
+    from: new Date("2026-06-01").toISOString(),
     to: today.toISOString(),
   });
 

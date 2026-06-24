@@ -144,10 +144,11 @@ async function syncOrders() {
 
   while (true) {
     let url;
+    const SYNC_FROM = "2026-06-01T00:00:00+02:00";
     if (pageInfo) {
       url = `https://${SHOPIFY_DOMAIN}/admin/api/2024-10/orders.json?limit=250&page_info=${pageInfo}`;
     } else {
-      url = `https://${SHOPIFY_DOMAIN}/admin/api/2024-10/orders.json?limit=250&status=any`;
+      url = `https://${SHOPIFY_DOMAIN}/admin/api/2024-10/orders.json?limit=250&status=any&created_at_min=${SYNC_FROM}&updated_at_min=${SYNC_FROM}`;
     }
 
     const res = await shopifyFetch(url);
@@ -213,7 +214,8 @@ async function syncOrders() {
           await sql`
             INSERT INTO refunds_returns (org_id, order_id, shopify_refund_id, reason, amount, status, refunded_at)
             VALUES (${ORG_ID}, ${order.id}, ${String(refund.id)}, ${refund.note || "No reason"}, ${String(refundAmount)}, ${"refunded"}, ${new Date(refund.created_at)})
-            ON CONFLICT DO NOTHING
+            ON CONFLICT (org_id, shopify_refund_id) DO UPDATE SET
+              amount = EXCLUDED.amount, status = EXCLUDED.status
           `;
         }
       }
@@ -330,7 +332,9 @@ async function syncBosta() {
   let total = 0;
   let linked = 0;
   let unlinked = 0;
+  let skippedOld = 0;
   let page = 1;
+  const CUTOFF = new Date("2026-06-01T00:00:00+02:00").getTime();
 
   while (true) {
     let data;
@@ -345,6 +349,12 @@ async function syncBosta() {
     if (!deliveries.length) break;
 
     for (const d of deliveries) {
+      // Skip shipments with no activity in June 2026
+      const ca = d.createdAt ? new Date(d.createdAt).getTime() : Date.now();
+      const ua = d.updatedAt ? new Date(d.updatedAt).getTime() : 0;
+      const pa = d.pickupDate ? new Date(d.pickupDate).getTime() : 0;
+      if (ca < CUTOFF) { skippedOld++; continue; }
+
       const trackingNumber = d.trackingNumber || d._id;
       const stateCode = d.state?.code ?? 10;
       const typeCode = d.type?.code ?? 10;
@@ -379,7 +389,7 @@ async function syncBosta() {
           cod_amount, cod_collected, shipping_cost,
           receiver_name, receiver_phone, dropoff_city, dropoff_address,
           business_reference, attempts_count,
-          shipped_at, delivered_at
+          shipped_at, delivered_at, bosta_created_at
         ) VALUES (
           ${ORG_ID}, ${orderId}, ${trackingNumber}, ${d._id || null},
           ${status}, ${shipmentType}, ${stateCode}, ${d.state?.value || null},
@@ -387,7 +397,8 @@ async function syncBosta() {
           ${receiverName}, ${receiverPhone}, ${dropoffCity}, ${dropoffAddr},
           ${d.businessReference || null}, ${d.attemptsCount || 0},
           ${pickupTime ? new Date(pickupTime) : null},
-          ${status === "delivered" && deliveryTime ? new Date(deliveryTime) : null}
+          ${status === "delivered" && deliveryTime ? new Date(deliveryTime) : null},
+          ${d.createdAt ? new Date(d.createdAt) : null}
         )
         ON CONFLICT (org_id, bosta_tracking_number) DO UPDATE SET
           status = EXCLUDED.status,
@@ -404,6 +415,7 @@ async function syncBosta() {
           attempts_count = EXCLUDED.attempts_count,
           delivered_at = EXCLUDED.delivered_at,
           order_id = COALESCE(EXCLUDED.order_id, shipments.order_id),
+          bosta_created_at = COALESCE(EXCLUDED.bosta_created_at, shipments.bosta_created_at),
           updated_at = now()
       `;
       total++;
@@ -416,7 +428,7 @@ async function syncBosta() {
     }
     await sleep(300);
   }
-  console.log(`   ✓ ${total} shipments synced (${linked} linked to orders, ${unlinked} unlinked)`);
+  console.log(`   ✓ ${total} shipments synced (${linked} linked, ${unlinked} unlinked, ${skippedOld} skipped pre-June)`);
 }
 
 // ─── Main ───────────────────────────────────────────────────────
