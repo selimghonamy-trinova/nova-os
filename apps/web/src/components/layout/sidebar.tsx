@@ -68,6 +68,7 @@ const navGroups: NavGroup[] = [
     title: "Insights",
     items: [
       { label: "Analytics", href: "/analytics", icon: BarChart3, resource: "analytics" },
+      { label: "Product Analysis", href: "/product-analysis", icon: BarChart3, resource: "analytics" },
       { label: "Finance", href: "/finance", icon: DollarSign, resource: "finance" },
     ],
   },
