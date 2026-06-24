@@ -140,11 +140,12 @@ export default function ReturnsPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard title="Total Refunds" value={String(stats.totalReturns ?? 0)} icon={RotateCcw} />
-        <KpiCard title="Total Refunded" value={formatCurrency(Number(stats.totalRefunded ?? 0))} icon={DollarSign} />
+        <KpiCard title="Bosta Returns" value={String(bostaReturnCount)} icon={RotateCcw} />
         <KpiCard title="Return Shipments" value={String(stats.returnShipments ?? 0)} icon={Truck} />
-        <KpiCard title="Return Shipping Cost" value={formatCurrency(Number(stats.returnShippingCost ?? 0))} icon={Truck} />
+        <KpiCard title="Return Shipping Cost" value={formatCurrency(Number(stats.returnShippingCost ?? 0))} icon={DollarSign} />
+        <KpiCard title="Total Return Cost" value={formatCurrency(Number(stats.returnShippingCost ?? 0) + (bostaReturnCount * 17))} icon={Truck} />
       </div>
+      <p className="text-xs text-muted-foreground -mt-3">Total return cost includes RTO shipping + cleaning (EGP 12) + repackaging (EGP 5) per returned order</p>
 
       {/* Tabs */}
       <Tabs value={tab} onValueChange={setTab}>

@@ -7,6 +7,12 @@ import type { Database } from "@nova-os/db";
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
 
+const SHIPPING_CHARGE = 90;
+const CLEANING_COST = 12;
+const REPACKAGING_COST = 5;
+const AVG_DELIVERY_RATE = 64.66;
+const AVG_RTO_RATE = 36.50;
+
 const app = new Hono<Env>();
 
 app.get("/", requireRole("analytics", "r"), async (c) => {
@@ -16,142 +22,159 @@ app.get("/", requireRole("analytics", "r"), async (c) => {
   const toDate = new Date(`${to}T23:59:59+02:00`);
   const orderRange = and(gte(orders.placedAt, fromDate), lte(orders.placedAt, toDate));
 
-  // Sales per product (from line items joined to orders in range)
+  // Sales per product title
   const salesRows = await db
     .select({
       title: orderLineItems.title,
-      sku: orderLineItems.sku,
-      variantId: orderLineItems.variantId,
       totalOrders: sql<string>`count(distinct ${orderLineItems.orderId})`,
       unitsSold: sql<string>`coalesce(sum(${orderLineItems.quantity}), 0)`,
       revenue: sql<string>`coalesce(sum(${orderLineItems.totalPrice}), 0)`,
-      avgUnitPrice: sql<string>`coalesce(avg(${orderLineItems.unitPrice}::numeric), 0)`,
     })
     .from(orderLineItems)
     .innerJoin(orders, eq(orderLineItems.orderId, orders.id))
     .where(orderRange)
-    .groupBy(orderLineItems.title, orderLineItems.sku, orderLineItems.variantId)
+    .groupBy(orderLineItems.title)
     .orderBy(desc(sql`sum(${orderLineItems.totalPrice})`));
 
-  // Get product details (image, variants, costs)
-  const allProducts = await db
-    .select({
-      id: products.id,
-      title: products.title,
-      imageUrl: products.imageUrl,
-      status: products.status,
-      vendor: products.vendor,
-    })
-    .from(products);
-
-  const allVariants = await db
-    .select({
-      id: variants.id,
-      productId: variants.productId,
-      title: variants.title,
-      sku: variants.sku,
-      price: variants.price,
-      compareAtPrice: variants.compareAtPrice,
-      inventoryQuantity: variants.inventoryQuantity,
-    })
-    .from(variants);
-
+  // Product catalog
+  const allProducts = await db.select().from(products);
+  const allVariants = await db.select().from(variants);
   const allCosts = await db.select().from(costInputs);
 
-  // Return shipments (to calculate return rate per product)
+  // Return count per product (orders that have RTO shipments)
   const returnRows = await db
     .select({
       title: orderLineItems.title,
-      returnCount: sql<string>`count(distinct ${shipments.id})`,
+      returnCount: sql<string>`count(distinct ${orders.id})`,
     })
-    .from(shipments)
-    .innerJoin(orders, eq(shipments.orderId, orders.id))
-    .innerJoin(orderLineItems, eq(orderLineItems.orderId, orders.id))
+    .from(orderLineItems)
+    .innerJoin(orders, eq(orderLineItems.orderId, orders.id))
     .where(and(
-      eq(shipments.status, "returned"),
       orderRange,
+      sql`EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = ${orders.id} AND s.shipment_type = 'return_to_origin')`,
     ))
     .groupBy(orderLineItems.title);
 
   const returnMap = new Map(returnRows.map(r => [r.title, Number(r.returnCount)]));
 
-  // Group by product title (combine sizes)
-  const productMap = new Map<string, any>();
+  // Delivered count per product
+  const deliveredRows = await db
+    .select({
+      title: orderLineItems.title,
+      deliveredCount: sql<string>`count(distinct ${orders.id})`,
+    })
+    .from(orderLineItems)
+    .innerJoin(orders, eq(orderLineItems.orderId, orders.id))
+    .where(and(
+      orderRange,
+      sql`EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = ${orders.id} AND s.shipment_type = 'send' AND s.status = 'delivered')`,
+    ))
+    .groupBy(orderLineItems.title);
 
-  for (const row of salesRows) {
-    const key = row.title.replace(/\s*\([^)]*\)\s*$/, "").trim();
-    const existing = productMap.get(row.title) || {
-      title: row.title,
-      sku: row.sku,
-      totalOrders: 0,
-      unitsSold: 0,
-      revenue: 0,
-      avgPrice: 0,
-      returns: 0,
-    };
-    existing.totalOrders += Number(row.totalOrders);
-    existing.unitsSold += Number(row.unitsSold);
-    existing.revenue += Number(row.revenue);
-    existing.avgPrice = Number(row.avgUnitPrice);
-    existing.returns = returnMap.get(row.title) || 0;
-    productMap.set(row.title, existing);
-  }
+  const deliveredMap = new Map(deliveredRows.map(r => [r.title, Number(r.deliveredCount)]));
 
-  // Build product analysis with variants + costs
+  // Build product analysis
   const analysis = [];
 
-  for (const [title, sales] of productMap) {
+  for (const row of salesRows) {
+    const title = row.title;
+    const unitsSold = Number(row.unitsSold);
+    const revenue = Number(row.revenue);
+    const totalOrders = Number(row.totalOrders);
+    const returnCount = returnMap.get(title) || 0;
+    const deliveredCount = deliveredMap.get(title) || 0;
+
     // Find matching product
     const product = allProducts.find(p => p.title === title);
-    const prodVariants = product
-      ? allVariants.filter(v => v.productId === product.id)
-      : [];
+    const prodVariants = product ? allVariants.filter(v => v.productId === product.id) : [];
 
-    // Get cost for this product
+    // Current shelf price from Shopify (use max variant price, not avg sold)
+    const shelfPrice = prodVariants.length > 0
+      ? Math.max(...prodVariants.map(v => Number(v.price)))
+      : revenue / Math.max(unitsSold, 1);
+
+    // Costs
     const variantIds = prodVariants.map(v => v.id);
     const costs = allCosts.filter(c => variantIds.includes(c.variantId));
     const latestCost = costs.length > 0 ? costs[costs.length - 1] : null;
 
     const unitCost = latestCost ? Number(latestCost.unitCost) : 0;
     const packagingCost = latestCost ? Number(latestCost.packagingCost) : 0;
-    const shippingCostCogs = latestCost ? Number(latestCost.shippingCost) : 0;
-    const totalCogs = unitCost + packagingCost + shippingCostCogs;
-    const netPerUnit = sales.avgPrice - totalCogs;
+
+    // Shipping economics (using actual weighted averages from Bosta data)
+    const shippingMargin = SHIPPING_CHARGE - AVG_DELIVERY_RATE;
+
+    // Return costs: original send cost + RTO cost + cleaning + repackaging
+    const totalReturnCostPerUnit = AVG_DELIVERY_RATE + AVG_RTO_RATE + CLEANING_COST + REPACKAGING_COST;
+
+    // Return rate
+    const returnRate = totalOrders > 0 ? (returnCount / totalOrders) * 100 : 0;
+
+    // Net per unit (before returns)
+    const totalCogsPer = unitCost + packagingCost;
+    const netPerUnit = shelfPrice - totalCogsPer;
+
+    // Actual profit accounting for returns
+    const deliveredRevenue = deliveredCount * shelfPrice;
+    const deliveredShippingIncome = deliveredCount * SHIPPING_CHARGE;
+    const deliveredShippingCost = deliveredCount * AVG_DELIVERY_RATE;
+    const returnTotalCost = returnCount * totalReturnCostPerUnit;
+    const totalProductCost = unitsSold * totalCogsPer;
+
+    const actualGrossProfit = deliveredRevenue + deliveredShippingIncome - totalProductCost - deliveredShippingCost - returnTotalCost;
 
     analysis.push({
-      title: sales.title,
+      title,
       imageUrl: product?.imageUrl || null,
       status: product?.status || "unknown",
       vendor: product?.vendor || null,
-      // Sizes
       variants: prodVariants.map(v => ({
         title: v.title,
         sku: v.sku,
         price: v.price,
         stock: v.inventoryQuantity,
       })),
-      // Costs
+      // Pricing
+      shelfPrice,
       unitCost,
       packagingCost,
-      shippingCostCogs,
-      totalCogs,
-      shelfPrice: sales.avgPrice,
+      totalCogsPer,
       netPerUnit,
-      marginPercent: sales.avgPrice > 0 ? (netPerUnit / sales.avgPrice) * 100 : 0,
+      marginPercent: shelfPrice > 0 ? (netPerUnit / shelfPrice) * 100 : 0,
+      // Shipping
+      shippingCharge: SHIPPING_CHARGE,
+      avgDeliveryRate: AVG_DELIVERY_RATE,
+      avgRtoRate: AVG_RTO_RATE,
+      shippingMarginPerOrder: shippingMargin,
+      // Return costs (send + RTO + cleaning + repackaging)
+      returnCosts: {
+        originalSendCost: AVG_DELIVERY_RATE,
+        rtoShippingCost: AVG_RTO_RATE,
+        cleaning: CLEANING_COST,
+        repackaging: REPACKAGING_COST,
+        totalPerReturn: totalReturnCostPerUnit,
+      },
       // Sales
-      totalOrders: sales.totalOrders,
-      unitsSold: sales.unitsSold,
-      revenue: sales.revenue,
-      totalProfit: netPerUnit * sales.unitsSold,
-      // Returns
-      returnCount: sales.returns,
-      returnRate: sales.unitsSold > 0 ? (sales.returns / sales.unitsSold) * 100 : 0,
+      totalOrders,
+      unitsSold,
+      revenue,
+      deliveredCount,
+      returnCount,
+      returnRate,
+      // Profit
+      deliveredRevenue,
+      totalProductCost,
+      returnTotalCost,
+      actualGrossProfit,
+      actualMargin: deliveredRevenue > 0 ? (actualGrossProfit / (deliveredRevenue + deliveredShippingIncome)) * 100 : 0,
       // Stock
       totalStock: prodVariants.reduce((s, v) => s + (v.inventoryQuantity || 0), 0),
+      // Meta Ads placeholder
+      metaAds: { spend: 0, impressions: 0, clicks: 0, cac: 0, roas: 0 },
     });
   }
 
-  return c.json({ data: analysis });
+  return c.json({ data: analysis, config: { shippingCharge: SHIPPING_CHARGE, avgDeliveryRate: AVG_DELIVERY_RATE, avgRtoRate: AVG_RTO_RATE, cleaningCost: CLEANING_COST, repackagingCost: REPACKAGING_COST, returnCostPerOrder: AVG_DELIVERY_RATE + AVG_RTO_RATE + CLEANING_COST + REPACKAGING_COST } });
 });
 
 export default app;

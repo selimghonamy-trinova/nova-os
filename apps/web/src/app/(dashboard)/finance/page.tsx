@@ -39,11 +39,14 @@ export default function FinancePLPage() {
 
   if (!d) return null;
 
-  const s = d.shopify, b = d.bosta, r = d.revenue, c = d.cogs, ins = d.insights;
-  const successfulOrders = b.delivered;
-  const failedOrders = b.returned + b.cancelled;
-  const activeOrders = b.inTransit + b.pending + (b.pickedUp || 0);
+  const s = d.shopify, b = d.bosta, r = d.revenue, c = d.cogs, ins = d.insights, dl = d.deliveryOutcomes;
+  const successfulOrders = dl?.successfulOrders ?? b.delivered;
+  const failedOrders = dl?.returnedOrders ?? (b.returned + b.cancelled);
+  const activeOrders = dl?.activeOrders ?? (b.inTransit + b.pending + (b.pickedUp || 0));
   const hasFlags = s.totalOrders > 0 && b.sendOrders > 0 && Math.abs(s.fulfilledOrders - b.sendOrders) > 5;
+  const returnRate = dl?.returnRate ?? 0;
+  const lostRevenue = dl?.lostRevenue ?? 0;
+  const actualRevenue = dl?.successfulValue ?? 0;
 
   return (
     <div className="space-y-6">
@@ -117,6 +120,20 @@ export default function FinancePLPage() {
 
           <Separator className="my-4" />
 
+          {/* DELIVERY OUTCOMES */}
+          {dl && dl.totalShipped > 0 && (
+            <>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Delivery Outcomes (Source: Bosta)</p>
+              <p className="text-xs text-muted-foreground ps-4 mb-2">Of the {s.totalOrders} Shopify orders, {dl.totalShipped} were shipped via Bosta{dl.notShipped > 0 ? ` (${dl.notShipped} not yet shipped)` : ""}.</p>
+              <Row label={`Successfully Delivered — ${dl.successfulOrders} orders`} value={f(dl.successfulValue)} />
+              <Row label={`Returned / Failed — ${dl.returnedOrders} orders (${(returnRate * 100).toFixed(1)}% return rate)`} value={`(${f(lostRevenue)}) lost`} muted />
+              {dl.activeOrders > 0 && <Row label={`Still in Transit — ${dl.activeOrders} orders`} value={f(dl.activeValue)} muted />}
+              <TotalRow label="ACTUAL COLLECTED REVENUE" value={f(actualRevenue)} bold className="text-green-600 dark:text-green-400" />
+              <p className="text-xs text-muted-foreground ps-4 mt-1 mb-1">This is the real money coming in — orders delivered and accepted by customers. Revenue from returned orders ({f(lostRevenue)}) is not collected.</p>
+              <Separator className="my-4" />
+            </>
+          )}
+
           {/* COGS */}
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Cost of Goods Sold</p>
           <Row label="Product unit cost (COGS)" value={c.productCost > 0 ? neg(c.productCost) : "⚠ Not set — add in Inventory"} muted />
@@ -128,16 +145,39 @@ export default function FinancePLPage() {
           <SmallRow label={`Exchanges (${b.exchanges} exchange shipments)`} value={neg(b.shippingCost.exchange)} />
           <SmallRow label={`Customer Return Pickup (${b.customerReturns})`} value={neg(b.shippingCost.customerReturn)} />
           <TotalRow label="Total Shipping Paid to Bosta" value={`(${f(c.bostaShipping)})`} className="text-red-600 dark:text-red-400" />
+          {c.returnCleanup > 0 && (
+            <>
+              <p className="text-xs font-medium text-muted-foreground mt-2 mb-1 ps-4">Return Processing Costs ({dl?.returnedOrders || 0} returned orders):</p>
+              <SmallRow label={`Cleaning @ ${f(c.cleaningPerUnit || 12)}/unit`} value={`(${f((dl?.returnedOrders || 0) * (c.cleaningPerUnit || 12))})`} />
+              <SmallRow label={`Repackaging @ ${f(c.repackagingPerUnit || 5)}/unit`} value={`(${f((dl?.returnedOrders || 0) * (c.repackagingPerUnit || 5))})`} />
+              <TotalRow label="Total Return Processing" value={`(${f(c.returnCleanup)})`} className="text-red-600 dark:text-red-400" />
+            </>
+          )}
 
           <TotalRow label="TOTAL COGS" value={`(${f(c.total)})`} />
 
-          <div className="flex items-center justify-between py-3 mt-2 border-t-2 border-b-2 mb-4">
-            <span className="text-base font-bold">GROSS PROFIT</span>
+          <div className="flex items-center justify-between py-3 mt-2 border-t-2 mb-2">
+            <div>
+              <span className="text-base font-bold">GROSS PROFIT (on all orders)</span>
+              <p className="text-xs text-muted-foreground">Based on total Shopify revenue</p>
+            </div>
             <span className="flex items-center gap-2">
               <span className={cn("text-lg font-bold tabular-nums", d.grossProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>{f(d.grossProfit)}</span>
-              <Badge variant="outline" className="text-xs">{pct(d.grossProfit, r.totalRevenue)} margin</Badge>
+              <Badge variant="outline" className="text-xs">{pct(d.grossProfit, r.totalRevenue)}</Badge>
             </span>
           </div>
+          {dl && actualRevenue > 0 && (
+            <div className="flex items-center justify-between py-3 border-t-2 border-b-2 mb-4 bg-green-500/5 px-3 rounded-md">
+              <div>
+                <span className="text-base font-bold">ACTUAL GROSS PROFIT (delivered only)</span>
+                <p className="text-xs text-muted-foreground">Revenue from {dl.successfulOrders} delivered orders minus all costs</p>
+              </div>
+              <span className="flex items-center gap-2">
+                <span className={cn("text-lg font-bold tabular-nums", (actualRevenue - c.total) >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>{f(actualRevenue - c.total)}</span>
+                <Badge variant="outline" className="text-xs">{pct(actualRevenue - c.total, actualRevenue)}</Badge>
+              </span>
+            </div>
+          )}
 
           {/* MONTHLY EXPENSES — shown as reference, not deducted from daily */}
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Monthly Operating Expenses (Reference)</p>
@@ -148,16 +188,60 @@ export default function FinancePLPage() {
 
           <div className="flex items-center justify-between py-3 mt-4 border-t-2 bg-muted/30 px-4 rounded-lg">
             <div>
-              <span className="text-base font-bold">NET PROFIT (after all expenses)</span>
-              <p className="text-xs text-muted-foreground">Gross Profit minus monthly operating costs</p>
+              <span className="text-base font-bold">NET PROFIT (all orders)</span>
+              <p className="text-xs text-muted-foreground">Before accounting for returns — assumes all orders are collected</p>
             </div>
             <span className="flex items-center gap-2">
               <span className={cn("text-xl font-bold tabular-nums", d.netProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>{f(d.netProfit)}</span>
               <Badge variant="outline" className="text-xs">{pct(d.netProfit, r.totalRevenue)}</Badge>
             </span>
           </div>
+          {dl && ins?.actualProfit !== undefined && (
+            <div className="flex items-center justify-between py-3 mt-2 border-t-2 bg-green-500/5 px-4 rounded-lg border-green-500/30">
+              <div>
+                <span className="text-base font-bold">ACTUAL NET PROFIT (delivered only)</span>
+                <p className="text-xs text-muted-foreground">Real profit from {dl.successfulOrders} delivered orders — {f(lostRevenue)} revenue lost from {dl.returnedOrders} returns</p>
+              </div>
+              <span className="flex items-center gap-2">
+                <span className={cn("text-xl font-bold tabular-nums", ins.actualProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>{f(ins.actualProfit)}</span>
+                <Badge variant="outline" className="text-xs">{pct(ins.actualProfit, actualRevenue)}</Badge>
+              </span>
+            </div>
+          )}
         </CardContent>
       </Card>
+
+      {/* Shipping Model */}
+      {d.shippingModel && (
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">Shipping Revenue Model</CardTitle></CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-center">
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">We Charge</p>
+                <p className="text-lg font-bold">{f(d.shippingModel.chargedToCustomer)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Avg Delivery Rate</p>
+                <p className="text-lg font-bold">{f(d.shippingModel.avgDeliveryRate)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Margin/Delivery</p>
+                <p className="text-lg font-bold text-green-600 dark:text-green-400">{f(d.shippingModel.margin)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Avg RTO Rate</p>
+                <p className="text-lg font-bold">{f(d.shippingModel.avgRtoRate)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Total Return Cost</p>
+                <p className="text-lg font-bold text-red-600 dark:text-red-400">{f(d.shippingModel.totalReturnCostPerOrder)}</p>
+                <p className="text-[10px] text-muted-foreground">Send + RTO + clean ({f(d.shippingModel.cleaningCost)}) + repack ({f(d.shippingModel.repackagingCost)})</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* ═══ SECTION 3: Order Journey ═══ */}
       <Card>

@@ -103,7 +103,11 @@ export default function HomePage() {
 
   const grossProfit = Number(pnlData?.grossProfit ?? 0);
   const netProfit = Number(pnlData?.netProfit ?? 0);
-  const shippingCost = Number(pnlData?.cogs?.shipping ?? 0);
+  const shippingCost = Number(pnlData?.cogs?.bostaShipping ?? pnlData?.cogs?.shipping ?? 0);
+  const dl = pnlData?.deliveryOutcomes;
+  const returnRate = dl?.returnRate ?? 0;
+  const deliveredOrders = dl?.successfulOrders ?? 0;
+  const returnedOrders = dl?.returnedOrders ?? 0;
 
   return (
     <div className="space-y-6">
@@ -169,15 +173,15 @@ export default function HomePage() {
         )}
       </div>
 
-      {/* Financial Snapshot */}
+      {/* Financial + Delivery Snapshot */}
       {pnlData && (
         <div>
-          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">Financial Snapshot</p>
+          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">Financial & Delivery Snapshot</p>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <KpiCard title="Gross Profit" value={formatCurrency(grossProfit)} icon={TrendingUp} />
-            <KpiCard title="Net Profit" value={formatCurrency(netProfit)} icon={DollarSign} />
-            <KpiCard title="Shipping Costs" value={formatCurrency(shippingCost)} icon={Truck} />
-            <KpiCard title="Refunds" value={formatCurrency(Number(pnlData?.revenue?.returns ?? 0))} icon={RotateCcw} />
+            <KpiCard title="Bosta Shipping" value={formatCurrency(shippingCost)} icon={Truck} />
+            <KpiCard title="Delivered" value={String(deliveredOrders)} icon={ShoppingCart} />
+            <KpiCard title="Return Rate" value={`${(returnRate * 100).toFixed(1)}%`} icon={RotateCcw} />
           </div>
         </div>
       )}

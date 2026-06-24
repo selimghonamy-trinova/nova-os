@@ -50,6 +50,47 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
     .from(refundsReturns)
     .where(and(gte(refundsReturns.refundedAt, fromDate), lte(refundsReturns.refundedAt, toDate)));
 
+  // ── ORDER DELIVERY OUTCOMES (from Bosta linked shipments) ──
+  // Use subqueries to get correct sums (avoid join multiplication)
+  const [successRow] = await db
+    .select({
+      count: sql<string>`count(*)`,
+      value: sql<string>`coalesce(sum(${orders.totalPrice}), 0)`,
+    })
+    .from(orders)
+    .where(and(orderRange, sql`EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = ${orders.id} AND s.shipment_type = 'send' AND s.status = 'delivered')`));
+
+  const [returnRow] = await db
+    .select({
+      count: sql<string>`count(*)`,
+      value: sql<string>`coalesce(sum(${orders.totalPrice}), 0)`,
+    })
+    .from(orders)
+    .where(and(orderRange, sql`EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = ${orders.id} AND s.shipment_type = 'return_to_origin')`));
+
+  const [activeRow] = await db
+    .select({
+      count: sql<string>`count(*)`,
+      value: sql<string>`coalesce(sum(${orders.totalPrice}), 0)`,
+    })
+    .from(orders)
+    .where(and(orderRange, sql`EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = ${orders.id} AND s.shipment_type = 'send' AND s.status IN ('in_transit','pending','picked_up'))`));
+
+  const [shippedRow] = await db
+    .select({ count: sql<string>`count(*)` })
+    .from(orders)
+    .where(and(orderRange, sql`EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = ${orders.id})`));
+
+  const outcomes = {
+    total_shipped: Number(shippedRow.count),
+    successful_count: Number(successRow.count),
+    successful_value: Number(successRow.value),
+    returned_count: Number(returnRow.count),
+    returned_value: Number(returnRow.value),
+    active_count: Number(activeRow.count),
+    active_value: Number(activeRow.value),
+  };
+
   // ── COGS ── (unit cost × qty sold)
   const [cogsRow] = await db
     .select({
@@ -156,7 +197,12 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
   const bostaExchange = Number(bosta.exchangeShippingCost);
   const bostaCustomerReturn = Number(bosta.customerReturnShippingCost);
 
-  const totalCogs = productCost + packagingCost + shippingCostCogs + bostaTotal;
+  // Return cleanup costs (cleaning 12 EGP + repackaging 5 EGP per returned order)
+  const CLEANING_COST = 12;
+  const REPACKAGING_COST = 5;
+  const returnCleanupCost = outcomes.returned_count * (CLEANING_COST + REPACKAGING_COST);
+
+  const totalCogs = productCost + packagingCost + shippingCostCogs + bostaTotal + returnCleanupCost;
   const grossProfit = totalRevenue - totalCogs;
 
   // Marketing
@@ -217,6 +263,24 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
         outstanding: Number(bosta.codExpected) - Number(bosta.codCollected),
       },
     },
+    // Order delivery outcomes (linked orders for revenue, Bosta totals for counts)
+    deliveryOutcomes: {
+      totalShipped: outcomes.total_shipped,
+      successfulOrders: Number(bosta.deliveredCount),
+      successfulValue: outcomes.successful_value,
+      successfulLinked: outcomes.successful_count,
+      returnedOrders: Number(bosta.returnedCount) + Number(bosta.cancelledCount),
+      returnedValue: outcomes.returned_value,
+      returnedLinked: outcomes.returned_count,
+      activeOrders: Number(bosta.inTransitCount) + Number(bosta.pendingCount) + Number(bosta.pickedUpCount),
+      activeValue: outcomes.active_value,
+      notShipped: Number(rev.totalOrders) - outcomes.total_shipped,
+      unlinkedShipments: Number(bosta.totalShipments) - outcomes.total_shipped,
+      returnRate: Number(bosta.totalShipments) > 0
+        ? (Number(bosta.returnedCount) + Number(bosta.cancelledCount)) / Number(bosta.totalShipments)
+        : 0,
+      lostRevenue: outcomes.returned_value,
+    },
     // Nova OS combined insight
     insights: {
       shippingProfit: shippingCharged - bostaTotal,
@@ -224,6 +288,8 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
       avgOrderValue: Number(rev.totalOrders) > 0 ? totalPrice / Number(rev.totalOrders) : 0,
       avgShippingPerOrder: Number(rev.totalOrders) > 0 ? bostaTotal / Number(rev.totalOrders) : 0,
       costPerSuccessfulDelivery: Number(bosta.deliveredCount) > 0 ? bostaTotal / Number(bosta.deliveredCount) : 0,
+      actualCollectedRevenue: outcomes.successful_value,
+      actualProfit: outcomes.successful_value - totalCogs - totalMarketing - totalOperating,
     },
     // P&L Statement
     revenue: {
@@ -241,7 +307,22 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
       bostaShipping: bostaTotal,
       bostaDelivery,
       bostaReturns: bostaRto + bostaExchange + bostaCustomerReturn,
+      returnCleanup: returnCleanupCost,
+      cleaningPerUnit: CLEANING_COST,
+      repackagingPerUnit: REPACKAGING_COST,
       total: totalCogs,
+    },
+    shippingModel: {
+      chargedToCustomer: 90,
+      avgDeliveryRate: Number(bosta.sendCount) > 0 ? bostaDelivery / Number(bosta.sendCount) : 0,
+      avgRtoRate: Number(bosta.rtoCount) > 0 ? bostaRto / Number(bosta.rtoCount) : 0,
+      avgExchangeRate: Number(bosta.exchangeCount) > 0 ? bostaExchange / Number(bosta.exchangeCount) : 0,
+      avgCrpRate: Number(bosta.customerReturnCount) > 0 ? bostaCustomerReturn / Number(bosta.customerReturnCount) : 0,
+      avgAllRate: Number(bosta.totalShipments) > 0 ? bostaTotal / Number(bosta.totalShipments) : 0,
+      margin: Number(bosta.sendCount) > 0 ? 90 - (bostaDelivery / Number(bosta.sendCount)) : 0,
+      cleaningCost: CLEANING_COST,
+      repackagingCost: REPACKAGING_COST,
+      totalReturnCostPerOrder: Number(bosta.sendCount) > 0 ? (bostaDelivery / Number(bosta.sendCount)) + (Number(bosta.rtoCount) > 0 ? bostaRto / Number(bosta.rtoCount) : 0) + CLEANING_COST + REPACKAGING_COST : 0,
     },
     grossProfit,
     grossMargin: totalRevenue > 0 ? grossProfit / totalRevenue : 0,
