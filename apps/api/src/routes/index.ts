@@ -12,3 +12,4 @@ export { default as syncLogsRoutes } from "./sync-logs.js";
 export { default as customersRoutes } from "./customers.js";
 export { default as returnsRoutes } from "./returns.js";
 export { default as productAnalysisRoutes } from "./product-analysis.js";
+export { default as orderOperationsRoutes } from "./order-operations.js";

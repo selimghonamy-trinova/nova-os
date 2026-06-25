@@ -23,8 +23,8 @@ const app = new Hono<Env>();
 app.get("/overview", requireRole("analytics", "r"), async (c) => {
   const db = c.get("db");
   const { from, to } = dateRangeParamsSchema.parse(c.req.query());
-  const fromDate = new Date(`${from}T00:00:00+02:00`);
-  const toDate = new Date(`${to}T23:59:59+02:00`);
+  const fromDate = new Date(`${from}T00:00:00+03:00`);
+  const toDate = new Date(`${to}T23:59:59+03:00`);
   const range = and(gte(orders.placedAt, fromDate), lte(orders.placedAt, toDate));
 
   // Headline KPIs
@@ -114,8 +114,8 @@ app.get("/overview", requireRole("analytics", "r"), async (c) => {
 app.get("/products", requireRole("analytics", "r"), async (c) => {
   const db = c.get("db");
   const { from, to } = dateRangeParamsSchema.parse(c.req.query());
-  const fromDate = new Date(`${from}T00:00:00+02:00`);
-  const toDate = new Date(`${to}T23:59:59+02:00`);
+  const fromDate = new Date(`${from}T00:00:00+03:00`);
+  const toDate = new Date(`${to}T23:59:59+03:00`);
 
   const rows = await db
     .select({

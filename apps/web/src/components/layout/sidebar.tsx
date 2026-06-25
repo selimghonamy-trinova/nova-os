@@ -60,6 +60,7 @@ const navGroups: NavGroup[] = [
       { label: "Orders", href: "/orders", icon: ShoppingCart, resource: "orders" },
       { label: "Inventory", href: "/inventory", icon: Package, resource: "inventory" },
       { label: "Shipping", href: "/shipping", icon: Truck, resource: "shipping" },
+      { label: "Order Ops", href: "/order-ops", icon: Truck, resource: "orders" },
       { label: "Customers", href: "/customers", icon: Users, resource: "customers" },
       { label: "Returns", href: "/returns", icon: RotateCcw, resource: "returns" },
     ],

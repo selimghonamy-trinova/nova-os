@@ -144,7 +144,7 @@ async function syncOrders() {
 
   while (true) {
     let url;
-    const SYNC_FROM = "2026-06-01T00:00:00+02:00";
+    const SYNC_FROM = "2026-06-01T00:00:00+03:00";
     if (pageInfo) {
       url = `https://${SHOPIFY_DOMAIN}/admin/api/2024-10/orders.json?limit=250&page_info=${pageInfo}`;
     } else {
@@ -334,7 +334,7 @@ async function syncBosta() {
   let unlinked = 0;
   let skippedOld = 0;
   let page = 1;
-  const CUTOFF = new Date("2026-06-01T00:00:00+02:00").getTime();
+  const CUTOFF = new Date("2026-06-01T00:00:00+03:00").getTime();
 
   while (true) {
     let data;
