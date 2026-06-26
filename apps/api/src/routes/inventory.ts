@@ -21,13 +21,55 @@ app.get("/products", requireRole("inventory", "r"), async (c) => {
   const sortCol = params.sortBy === "created_at" ? products.createdAt : products.title;
   const sortDir = params.sortOrder === "asc" ? asc : desc;
 
-  const [data, countResult] = await Promise.all([
+  const [rawProducts, countResult] = await Promise.all([
     db.select().from(products).where(where).orderBy(sortDir(sortCol)).limit(params.limit).offset(offset),
     db.select({ count: sql<number>`count(*)` }).from(products).where(where),
   ]);
 
+  // Fetch variants for all products on this page
+  const productIds = rawProducts.map(p => p.id);
+  let allVariants: any[] = [];
+  if (productIds.length > 0) {
+    allVariants = await db.select().from(variants)
+      .where(sql`${variants.productId} IN (${sql.join(productIds.map(id => sql`${id}`), sql`, `)})`);
+  }
+
+  // Attach variants to products
+  const data = rawProducts.map(p => ({
+    ...p,
+    variants: allVariants.filter(v => v.productId === p.id),
+    totalStock: allVariants.filter(v => v.productId === p.id).reduce((s, v) => s + (v.inventoryQuantity || 0), 0),
+    variantCount: allVariants.filter(v => v.productId === p.id).length,
+  }));
+
+  // Dashboard stats (only on first page, no filter)
+  let stats = null;
+  if (params.page === 1) {
+    const [s] = await db.select({
+      totalProducts: sql<string>`count(*)`,
+      activeProducts: sql<string>`count(*) filter (where ${products.status} = 'active')`,
+      draftProducts: sql<string>`count(*) filter (where ${products.status} = 'draft')`,
+    }).from(products);
+    const [v] = await db.select({
+      totalVariants: sql<string>`count(*)`,
+      totalStock: sql<string>`coalesce(sum(${variants.inventoryQuantity}), 0)`,
+      outOfStock: sql<string>`count(*) filter (where ${variants.inventoryQuantity} = 0)`,
+      lowStock: sql<string>`count(*) filter (where ${variants.inventoryQuantity} > 0 and ${variants.inventoryQuantity} <= 10)`,
+    }).from(variants);
+    stats = {
+      totalProducts: Number(s.totalProducts),
+      activeProducts: Number(s.activeProducts),
+      draftProducts: Number(s.draftProducts),
+      totalVariants: Number(v.totalVariants),
+      totalStock: Number(v.totalStock),
+      outOfStock: Number(v.outOfStock),
+      lowStock: Number(v.lowStock),
+    };
+  }
+
   return c.json({
     data,
+    stats,
     total: Number(countResult[0].count),
     page: params.page,
     limit: params.limit,

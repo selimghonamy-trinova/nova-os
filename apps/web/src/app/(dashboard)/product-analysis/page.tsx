@@ -140,6 +140,9 @@ export default function ProductAnalysisPage() {
                       <div className="space-y-1 text-xs">
                         <Row label="Delivered" value={String(p.deliveredCount)} color="green" />
                         <Row label="Returned (RTO)" value={String(p.returnCount)} color="red" />
+                        {(p.totalOrders - p.deliveredCount - p.returnCount) > 0 && (
+                          <Row label="In Transit / Pending" value={String(p.totalOrders - p.deliveredCount - p.returnCount)} color="blue" />
+                        )}
                         <Row label="Return Rate" value={`${p.returnRate.toFixed(1)}%`} bold color={p.returnRate > 30 ? "red" : p.returnRate > 15 ? "yellow" : "green"} />
                         <Separator />
                         <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mt-2">Cost of Returns</p>
@@ -167,7 +170,10 @@ export default function ProductAnalysisPage() {
                   <div className="rounded-lg border p-3 flex items-center justify-between bg-muted/30">
                     <div>
                       <p className="text-xs font-medium">Actual Gross Profit</p>
-                      <p className="text-[10px] text-muted-foreground">Revenue from {p.deliveredCount} delivered - COGS ({p.unitsSold} units) - return costs ({p.returnCount})</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        ({p.deliveredCount} delivered × {formatCurrency(p.shelfPrice)}) + shipping − COGS ({p.deliveredCount} × {formatCurrency(p.totalCogsPer)}) − return costs ({p.returnCount} × {formatCurrency(p.returnCosts.totalPerReturn)})
+                        {(p.totalOrders - p.deliveredCount - p.returnCount) > 0 && ` · ${p.totalOrders - p.deliveredCount - p.returnCount} still in transit`}
+                      </p>
                     </div>
                     <span className={cn("text-lg font-bold", p.actualGrossProfit >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400")}>
                       {formatCurrency(p.actualGrossProfit)}
@@ -185,7 +191,7 @@ export default function ProductAnalysisPage() {
 }
 
 function Row({ label, value, bold, color }: { label: string; value: string; bold?: boolean; color?: string }) {
-  const c = color === "green" ? "text-green-600 dark:text-green-400" : color === "red" ? "text-red-600 dark:text-red-400" : color === "yellow" ? "text-yellow-600 dark:text-yellow-400" : "";
+  const c = color === "green" ? "text-green-600 dark:text-green-400" : color === "red" ? "text-red-600 dark:text-red-400" : color === "yellow" ? "text-yellow-600 dark:text-yellow-400" : color === "blue" ? "text-blue-600 dark:text-blue-400" : "";
   return (
     <div className="flex justify-between">
       <span className="text-muted-foreground">{label}</span>

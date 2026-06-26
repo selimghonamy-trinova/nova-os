@@ -22,8 +22,7 @@ import { useOrder } from "@/lib/hooks/use-orders";
 import { apiClient } from "@/lib/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 
-const SHOPIFY_ADMIN = "https://admin.shopify.com/store/wcky1m-jx";
-const BOSTA_DASHBOARD = "https://business.bosta.co/deliveries";
+import { shopifyOrderUrl, bostaDeliveryUrl, bostaTrackingUrl } from "@/lib/external-links";
 
 function formatFullDate(ts: string): string {
   return new Date(ts).toLocaleDateString("en-EG", { weekday: "short", year: "numeric", month: "short", day: "numeric" });
@@ -104,13 +103,13 @@ export default function OrderDetailPage() {
           {/* External links */}
           <div className="flex items-center gap-2">
             {order.shopifyOrderId && (
-              <a href={`${SHOPIFY_ADMIN}/orders/${order.shopifyOrderId}`} target="_blank" rel="noopener noreferrer"
+              <a href={shopifyOrderUrl(order.shopifyOrderId) || "#"} target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-xs bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/30 px-2.5 py-1 rounded-md hover:bg-blue-500/20 transition-colors">
                 Shopify<ExternalLink className="h-3 w-3" />
               </a>
             )}
             {orderShipments.length > 0 && orderShipments[0].bostaTrackingNumber && (
-              <a href={`${BOSTA_DASHBOARD}/${orderShipments[0].bostaDeliveryId || orderShipments[0].bostaTrackingNumber}`} target="_blank" rel="noopener noreferrer"
+              <a href={bostaDeliveryUrl(orderShipments[0].bostaDeliveryId) || "#"} target="_blank" rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-xs bg-orange-500/10 text-orange-700 dark:text-orange-400 border border-orange-500/30 px-2.5 py-1 rounded-md hover:bg-orange-500/20 transition-colors">
                 Bosta<ExternalLink className="h-3 w-3" />
               </a>
@@ -197,7 +196,7 @@ export default function OrderDetailPage() {
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-xs text-muted-foreground">{sh.bostaTrackingNumber}</span>
                           <CopyButton text={sh.bostaTrackingNumber} showText={false} />
-                          <a href={`${BOSTA_DASHBOARD}/${sh.bostaDeliveryId || sh.bostaTrackingNumber}`} target="_blank" rel="noopener noreferrer"
+                          <a href={bostaDeliveryUrl(sh.bostaDeliveryId) || "#"} target="_blank" rel="noopener noreferrer"
                             className="text-orange-600 dark:text-orange-400 hover:underline">
                             <ExternalLink className="h-3.5 w-3.5" />
                           </a>
@@ -347,18 +346,18 @@ export default function OrderDetailPage() {
             <CardHeader><CardTitle className="text-base flex items-center gap-2"><ExternalLink className="h-4 w-4" />Quick Links</CardTitle></CardHeader>
             <CardContent className="space-y-2">
               {order.shopifyOrderId && (
-                <a href={`${SHOPIFY_ADMIN}/orders/${order.shopifyOrderId}`} target="_blank" rel="noopener noreferrer"
+                <a href={shopifyOrderUrl(order.shopifyOrderId) || "#"} target="_blank" rel="noopener noreferrer"
                   className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400 hover:underline">
                   <ExternalLink className="h-3.5 w-3.5" />View in Shopify Admin
                 </a>
               )}
               {orderShipments.map((sh: any) => (
-                <a key={sh.id} href={`${BOSTA_DASHBOARD}/${sh.bostaDeliveryId || sh.bostaTrackingNumber}`} target="_blank" rel="noopener noreferrer"
+                <a key={sh.id} href={bostaDeliveryUrl(sh.bostaDeliveryId) || "#"} target="_blank" rel="noopener noreferrer"
                   className="flex items-center gap-2 text-sm text-orange-600 dark:text-orange-400 hover:underline">
                   <ExternalLink className="h-3.5 w-3.5" />Bosta: {sh.bostaTrackingNumber}
                 </a>
               ))}
-              <a href={`https://track.bosta.co/tracking/${orderShipments[0]?.bostaTrackingNumber}`} target="_blank" rel="noopener noreferrer"
+              <a href={bostaTrackingUrl(orderShipments[0]?.bostaTrackingNumber) || "#"} target="_blank" rel="noopener noreferrer"
                 className={`flex items-center gap-2 text-sm text-green-600 dark:text-green-400 hover:underline ${!orderShipments.length ? 'hidden' : ''}`}>
                 <Truck className="h-3.5 w-3.5" />Customer Tracking Page
               </a>

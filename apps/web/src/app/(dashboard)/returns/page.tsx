@@ -24,7 +24,7 @@ import { formatCurrency, formatNovaOsId, formatRelativeDate } from "@/lib/utils"
 import { apiClient } from "@/lib/api-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-const BOSTA_DASHBOARD = "https://business.bosta.co/deliveries";
+import { bostaDeliveryUrl } from "@/lib/external-links";
 
 export default function ReturnsPage() {
   const router = useRouter();
@@ -214,7 +214,7 @@ export default function ReturnsPage() {
                     <TableCell className="text-right text-sm">{formatCurrency(Number(sh.codAmount || 0))}</TableCell>
                     <TableCell className="text-right text-sm text-red-600 dark:text-red-400">{formatCurrency(Number(sh.shippingCost || 0))}</TableCell>
                     <TableCell>
-                      <a href={`${BOSTA_DASHBOARD}/${sh.bostaDeliveryId || sh.bostaTrackingNumber}`} target="_blank" rel="noopener noreferrer" className="text-xs text-orange-600 dark:text-orange-400 hover:underline">View</a>
+                      <a href={bostaDeliveryUrl(sh.bostaDeliveryId) || "#"} target="_blank" rel="noopener noreferrer" className="text-xs text-orange-600 dark:text-orange-400 hover:underline">View</a>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -293,7 +293,7 @@ export default function ReturnsPage() {
                     <TableCell className="text-right text-sm">{formatCurrency(Number(sh.codAmount || 0))}</TableCell>
                     <TableCell className="text-right text-sm text-red-600 dark:text-red-400">{formatCurrency(Number(sh.shippingCost || 0))}</TableCell>
                     <TableCell>
-                      <a href={`${BOSTA_DASHBOARD}/${sh.bostaDeliveryId || sh.bostaTrackingNumber}`} target="_blank" rel="noopener noreferrer" className="text-xs text-orange-600 dark:text-orange-400 hover:underline">
+                      <a href={bostaDeliveryUrl(sh.bostaDeliveryId) || "#"} target="_blank" rel="noopener noreferrer" className="text-xs text-orange-600 dark:text-orange-400 hover:underline">
                         View
                       </a>
                     </TableCell>
@@ -341,7 +341,7 @@ export default function ReturnsPage() {
                     <TableCell className="text-right text-sm">{formatCurrency(Number(sh.codAmount || 0))}</TableCell>
                     <TableCell className="text-right text-sm text-red-600 dark:text-red-400">{formatCurrency(Number(sh.shippingCost || 0))}</TableCell>
                     <TableCell>
-                      <a href={`${BOSTA_DASHBOARD}/${sh.bostaDeliveryId || sh.bostaTrackingNumber}`} target="_blank" rel="noopener noreferrer" className="text-xs text-orange-600 dark:text-orange-400 hover:underline">
+                      <a href={bostaDeliveryUrl(sh.bostaDeliveryId) || "#"} target="_blank" rel="noopener noreferrer" className="text-xs text-orange-600 dark:text-orange-400 hover:underline">
                         View
                       </a>
                     </TableCell>

@@ -15,8 +15,7 @@ import { cn, formatCurrency, formatRelativeDate, formatNovaOsId } from "@/lib/ut
 import { apiClient } from "@/lib/api-client";
 import { useQuery } from "@tanstack/react-query";
 
-const SHOPIFY = "https://admin.shopify.com/store/wcky1m-jx";
-const BOSTA = "https://business.bosta.co/deliveries";
+import { shopifyOrderUrl, bostaDeliveryUrl } from "@/lib/external-links";
 
 export default function OrderOpsPage() {
   const router = useRouter();
@@ -159,7 +158,7 @@ export default function OrderOpsPage() {
                     <TableCell><Badge variant="outline" className="text-[10px]">{o.shipmentType === "return_to_origin" ? "RTO" : o.shipmentType === "exchange" ? "Exchange" : "Return Pickup"}</Badge></TableCell>
                     <TableCell><Badge variant="outline" className="text-[10px]">{o.bostaStateValue || o.status}</Badge></TableCell>
                     <TableCell className="font-mono text-xs">{o.trackingNumber || "—"}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>{o.trackingNumber && <a href={`${BOSTA}/${o.bostaDeliveryId || o.trackingNumber}`} target="_blank" rel="noopener noreferrer" className="text-[10px] text-orange-600 hover:underline">Bosta</a>}</TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>{o.trackingNumber && <a href={bostaDeliveryUrl(o.bostaDeliveryId) || "#"} target="_blank" rel="noopener noreferrer" className="text-[10px] text-orange-600 hover:underline">Bosta</a>}</TableCell>
                     <TableCell className="text-right font-medium text-sm">{formatCurrency(o.totalPrice)}</TableCell>
                   </TableRow>
                 ))}</TableBody></Table>
@@ -231,7 +230,7 @@ function OpsTable({ rows, router, cols, colorTotal }: { rows: any[]; router: any
                 if (c === "attempts") return <TableCell key={c} className={cn("text-sm", (o.attemptsCount || 0) >= 2 ? "text-red-600 font-medium" : "")}>{o.attemptsCount || 0}</TableCell>;
                 if (c === "tracking") return <TableCell key={c} className="font-mono text-xs">{o.trackingNumber || "—"}</TableCell>;
                 if (c === "delivered") return <TableCell key={c} className="text-xs text-muted-foreground">{o.deliveredAt ? formatRelativeDate(o.deliveredAt) : "—"}</TableCell>;
-                if (c === "links") return <TableCell key={c} onClick={(e) => e.stopPropagation()}><div className="flex gap-2">{o.shopifyOrderId && <a href={`${SHOPIFY}/orders/${o.shopifyOrderId}`} target="_blank" rel="noopener noreferrer" className="text-[10px] text-blue-600 hover:underline">Shopify</a>}{o.trackingNumber && <a href={`${BOSTA}/${o.bostaDeliveryId || o.trackingNumber}`} target="_blank" rel="noopener noreferrer" className="text-[10px] text-orange-600 hover:underline">Bosta</a>}</div></TableCell>;
+                if (c === "links") return <TableCell key={c} onClick={(e) => e.stopPropagation()}><div className="flex gap-2">{o.shopifyOrderId && <a href={shopifyOrderUrl(o.shopifyOrderId) || "#"} target="_blank" rel="noopener noreferrer" className="text-[10px] text-blue-600 hover:underline">Shopify</a>}{o.trackingNumber && <a href={bostaDeliveryUrl(o.bostaDeliveryId) || "#"} target="_blank" rel="noopener noreferrer" className="text-[10px] text-orange-600 hover:underline">Bosta</a>}</div></TableCell>;
                 if (c === "total") return <TableCell key={c} className={cn("text-right font-medium text-sm", totalC)}>{formatCurrency(o.totalPrice)}</TableCell>;
                 return null;
               })}

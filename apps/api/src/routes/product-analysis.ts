@@ -115,13 +115,15 @@ app.get("/", requireRole("analytics", "r"), async (c) => {
     const netPerUnit = shelfPrice - totalCogsPer;
 
     // Actual profit accounting for returns
+    // COGS only on delivered units (returned products come back to warehouse)
     const deliveredRevenue = deliveredCount * shelfPrice;
     const deliveredShippingIncome = deliveredCount * SHIPPING_CHARGE;
+    const deliveredCogs = deliveredCount * totalCogsPer;
     const deliveredShippingCost = deliveredCount * AVG_DELIVERY_RATE;
+    // Return cost = we paid to send it + paid RTO + cleaning + repackaging (but product comes back)
     const returnTotalCost = returnCount * totalReturnCostPerUnit;
-    const totalProductCost = unitsSold * totalCogsPer;
 
-    const actualGrossProfit = deliveredRevenue + deliveredShippingIncome - totalProductCost - deliveredShippingCost - returnTotalCost;
+    const actualGrossProfit = deliveredRevenue + deliveredShippingIncome - deliveredCogs - deliveredShippingCost - returnTotalCost;
 
     analysis.push({
       title,
@@ -163,7 +165,7 @@ app.get("/", requireRole("analytics", "r"), async (c) => {
       returnRate,
       // Profit
       deliveredRevenue,
-      totalProductCost,
+      deliveredCogs,
       returnTotalCost,
       actualGrossProfit,
       actualMargin: deliveredRevenue > 0 ? (actualGrossProfit / (deliveredRevenue + deliveredShippingIncome)) * 100 : 0,

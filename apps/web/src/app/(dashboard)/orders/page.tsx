@@ -23,7 +23,7 @@ import { apiClient } from "@/lib/api-client";
 import { useQuery } from "@tanstack/react-query";
 
 const PAGE_SIZE = 25;
-const SHOPIFY_ADMIN = "https://admin.shopify.com/store/wcky1m-jx";
+import { shopifyOrderUrl } from "@/lib/external-links";
 
 export default function OrdersPage() {
   const router = useRouter();
@@ -202,7 +202,7 @@ export default function OrdersPage() {
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center gap-1">
                         {order.shopifyOrderId && (
-                          <a href={`${SHOPIFY_ADMIN}/orders/${order.shopifyOrderId}`} target="_blank" rel="noopener noreferrer" className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-0.5">
+                          <a href={shopifyOrderUrl(order.shopifyOrderId) || "#"} target="_blank" rel="noopener noreferrer" className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-0.5">
                             Shopify<ExternalLink className="h-2.5 w-2.5" />
                           </a>
                         )}
