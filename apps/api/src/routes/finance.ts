@@ -129,11 +129,34 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
     .from(shipments)
     .where(shipmentRange);
 
-  // ── Ad spend ──
-  const [ads] = await db
-    .select({ spend: sql<string>`coalesce(sum(${adInsights.spend}), 0)` })
-    .from(adInsights)
-    .where(and(gte(adInsights.date, from), lte(adInsights.date, to)));
+  // ── Ad spend (from Meta API directly) ──
+  let metaAdSpend = 0;
+  let metaPurchases = 0;
+  try {
+    const { readFileSync } = await import("fs");
+    const { resolve, dirname } = await import("path");
+    const { fileURLToPath } = await import("url");
+    const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../");
+    const envContent = readFileSync(resolve(root, ".env.local"), "utf-8");
+    const envMap: Record<string, string> = {};
+    for (const l of envContent.split("\n")) { const [k, ...r] = l.split("="); if (k && r.length) envMap[k.trim()] = r.join("=").trim(); }
+    const tk = envMap.META_ACCESS_TOKEN || "";
+    const acct = envMap.META_AD_ACCOUNT_ID || "";
+    if (tk && acct) {
+      const tr = encodeURIComponent(JSON.stringify({ since: from, until: to }));
+      const res = await fetch(`https://graph.facebook.com/v21.0/${acct}/insights?fields=spend,actions&time_range=${tr}&access_token=${tk}`);
+      if (res.ok) {
+        const mdata = await res.json();
+        for (const row of mdata.data || []) {
+          metaAdSpend += Number(row.spend || 0);
+          for (const a of row.actions || []) {
+            if (["purchase", "offsite_conversion.fb_pixel_purchase", "omni_purchase"].includes(a.action_type)) metaPurchases += Number(a.value);
+          }
+        }
+      }
+    }
+  } catch {}
+  const adSpendTotal = metaAdSpend;
 
   // ── Expenses ──
   const expenseRows = await db
@@ -206,7 +229,7 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
   const grossProfit = totalRevenue - totalCogs;
 
   // Marketing
-  const adSpend = Number(ads.spend);
+  const adSpend = adSpendTotal;
   const marketingExpenses = Number(expensesByCategory.photo_shoot || 0) + Number(expensesByCategory.content_creation || 0) + Number(expensesByCategory.pr_influencer || 0);
   const totalMarketing = adSpend + marketingExpenses;
 
@@ -328,6 +351,8 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
     grossMargin: totalRevenue > 0 ? grossProfit / totalRevenue : 0,
     marketing: {
       adSpend,
+      metaPurchases,
+      metaCac: metaPurchases > 0 ? adSpend / metaPurchases : 0,
       expenses: marketingExpenses,
       total: totalMarketing,
     },

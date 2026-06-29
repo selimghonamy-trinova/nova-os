@@ -183,7 +183,8 @@ export default function FinancePLPage() {
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Monthly Operating Expenses (Reference)</p>
           <p className="text-xs text-muted-foreground ps-4 mb-2">These are fixed monthly costs — shown for reference but calculated at month-end, not per date range.</p>
           <Row label="Salaries & Payroll" value={d.operating.salaries > 0 ? neg(d.operating.salaries) : "—"} muted />
-          <Row label="Marketing & Ad Spend" value={d.marketing.total > 0 ? neg(d.marketing.total) : "—"} muted />
+          <Row label={`Meta Ads (${d.marketing.metaPurchases || 0} purchases, CAC ${d.marketing.metaCac > 0 ? f(d.marketing.metaCac) : '—'})`} value={d.marketing.adSpend > 0 ? neg(d.marketing.adSpend) : "—"} muted />
+          <Row label="Other Marketing" value={d.marketing.expenses > 0 ? neg(d.marketing.expenses) : "—"} muted />
           <Row label="Subscriptions & Other" value={(d.operating.subscriptions + d.operating.other) > 0 ? neg(d.operating.subscriptions + d.operating.other) : "—"} muted />
 
           <div className="flex items-center justify-between py-3 mt-4 border-t-2 bg-muted/30 px-4 rounded-lg">

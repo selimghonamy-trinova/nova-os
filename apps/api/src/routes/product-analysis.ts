@@ -13,6 +13,83 @@ const REPACKAGING_COST = 5;
 const AVG_DELIVERY_RATE = 64.66;
 const AVG_RTO_RATE = 36.50;
 
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+function loadEnv(): Record<string, string> {
+  try {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
+    const envFile = fs.readFileSync(path.join(root, ".env.local"), "utf-8");
+    const env: Record<string, string> = {};
+    for (const line of envFile.split("\n")) {
+      const [key, ...rest] = line.split("=");
+      if (key && rest.length) env[key.trim()] = rest.join("=").trim();
+    }
+    return env;
+  } catch { return {}; }
+}
+
+const envVars = loadEnv();
+const META_TOKEN = envVars.META_ACCESS_TOKEN || process.env.META_ACCESS_TOKEN || "";
+const META_ACCOUNT = envVars.META_AD_ACCOUNT_ID || process.env.META_AD_ACCOUNT_ID || "";
+
+async function fetchMetaInsights(from: string, to: string): Promise<Map<string, any>> {
+  const map = new Map();
+  if (!META_TOKEN || !META_ACCOUNT) return map;
+  try {
+    const timeRange = encodeURIComponent(JSON.stringify({ since: from, until: to }));
+    const url = `https://graph.facebook.com/v21.0/${META_ACCOUNT}/insights?fields=campaign_name,campaign_id,spend,impressions,clicks,cpc,cpm,ctr,actions,cost_per_action_type&time_range=${timeRange}&level=campaign&limit=100&access_token=${META_TOKEN}`;
+    const res = await fetch(url);
+    if (!res.ok) return map;
+    const data = await res.json();
+    for (const row of data.data || []) {
+      const name = row.campaign_name || "";
+      let purchases = 0, cpa = 0;
+      for (const a of row.actions || []) {
+        if (["purchase", "offsite_conversion.fb_pixel_purchase", "omni_purchase"].includes(a.action_type)) purchases = Number(a.value);
+      }
+      for (const a of row.cost_per_action_type || []) {
+        if (["purchase", "offsite_conversion.fb_pixel_purchase", "omni_purchase"].includes(a.action_type)) cpa = Number(a.value);
+      }
+      map.set(row.campaign_id, {
+        campaignName: name,
+        spend: Number(row.spend || 0),
+        impressions: Number(row.impressions || 0),
+        clicks: Number(row.clicks || 0),
+        cpc: Number(row.cpc || 0),
+        cpm: Number(row.cpm || 0),
+        ctr: Number(row.ctr || 0),
+        purchases,
+        cpa,
+      });
+    }
+  } catch (e) { /* Meta API error — continue without ads data */ }
+  return map;
+}
+
+function matchCampaignToProduct(campaignName: string, productTitle: string): boolean {
+  const cn = campaignName.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const pt = productTitle.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const baseName = pt.replace(/\s*\([^)]*\)\s*$/, "").trim();
+
+  // Specific exact matches to avoid cross-contamination
+  if (baseName === "polka-dot dress") return cn.includes("polka-dot dress") && !cn.includes("modest");
+  if (baseName === "modest polka-dot dress") return cn.includes("modest polka");
+  if (baseName.includes("elodie")) return cn.includes("elodie");
+  if (baseName.includes("sienna")) return cn.includes("sienna");
+  if (baseName.includes("la croisee") || baseName.includes("la croisée")) return cn.includes("croisee") || cn.includes("croisée");
+
+  // For "Femme Révolutionnaire" products, match campaigns with "femme" but exclude others
+  if (baseName.includes("femme")) return cn.includes("femme");
+  if (baseName.includes("stnd. courbe") || baseName.includes("courbe")) return cn.includes("courbe") || cn.includes("base shirt") || cn.includes("base-shirt");
+  if (baseName.includes("stnd. plisse") || baseName.includes("plisse")) return cn.includes("plisse");
+  if (baseName.includes("nomade")) return cn.includes("nomade");
+  if (baseName.includes("la cinthe") || baseName.includes("la cinthé")) return cn.includes("cinthe") || cn.includes("cinthé");
+
+  return false;
+}
+
 const app = new Hono<Env>();
 
 app.get("/", requireRole("analytics", "r"), async (c) => {
@@ -73,6 +150,27 @@ app.get("/", requireRole("analytics", "r"), async (c) => {
 
   const deliveredMap = new Map(deliveredRows.map(r => [r.title, Number(r.deliveredCount)]));
 
+  // In-transit count per product
+  const inTransitRows = await db
+    .select({
+      title: orderLineItems.title,
+      inTransitCount: sql<string>`count(distinct ${orders.id})`,
+    })
+    .from(orderLineItems)
+    .innerJoin(orders, eq(orderLineItems.orderId, orders.id))
+    .where(and(
+      orderRange,
+      sql`EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = ${orders.id} AND s.shipment_type = 'send' AND s.status IN ('in_transit','pending','picked_up'))`,
+    ))
+    .groupBy(orderLineItems.title);
+
+  const inTransitMap = new Map(inTransitRows.map(r => [r.title, Number(r.inTransitCount)]));
+
+  // Fetch Meta Ads data
+  const metaMap = await fetchMetaInsights(from, to);
+  let totalAdSpend = 0;
+  let totalAdPurchases = 0;
+
   // Build product analysis
   const analysis = [];
 
@@ -83,6 +181,7 @@ app.get("/", requireRole("analytics", "r"), async (c) => {
     const totalOrders = Number(row.totalOrders);
     const returnCount = returnMap.get(title) || 0;
     const deliveredCount = deliveredMap.get(title) || 0;
+    const inTransitCount = inTransitMap.get(title) || 0;
 
     // Find matching product
     const product = allProducts.find(p => p.title === title);
@@ -161,7 +260,11 @@ app.get("/", requireRole("analytics", "r"), async (c) => {
       unitsSold,
       revenue,
       deliveredCount,
+      deliveredValue: deliveredRevenue,
       returnCount,
+      returnValue: returnCount * shelfPrice,
+      inTransitCount,
+      inTransitValue: inTransitCount * shelfPrice,
       returnRate,
       // Profit
       deliveredRevenue,
@@ -171,12 +274,45 @@ app.get("/", requireRole("analytics", "r"), async (c) => {
       actualMargin: deliveredRevenue > 0 ? (actualGrossProfit / (deliveredRevenue + deliveredShippingIncome)) * 100 : 0,
       // Stock
       totalStock: prodVariants.reduce((s, v) => s + (v.inventoryQuantity || 0), 0),
-      // Meta Ads placeholder
-      metaAds: { spend: 0, impressions: 0, clicks: 0, cac: 0, roas: 0 },
+      // Meta Ads (matched by campaign name)
+      metaAds: (() => {
+        let spend = 0, impressions = 0, clicks = 0, purchases = 0, cac = 0;
+        const matched: string[] = [];
+        for (const [cid, m] of metaMap) {
+          if (matchCampaignToProduct(m.campaignName, title)) {
+            spend += m.spend;
+            impressions += m.impressions;
+            clicks += m.clicks;
+            purchases += m.purchases;
+            matched.push(m.campaignName);
+          }
+        }
+        cac = purchases > 0 ? spend / purchases : 0;
+        const roas = spend > 0 ? deliveredRevenue / spend : 0;
+        totalAdSpend += spend;
+        totalAdPurchases += purchases;
+        return { spend, impressions, clicks, purchases, cac, roas, campaigns: matched };
+      })(),
     });
   }
 
-  return c.json({ data: analysis, config: { shippingCharge: SHIPPING_CHARGE, avgDeliveryRate: AVG_DELIVERY_RATE, avgRtoRate: AVG_RTO_RATE, cleaningCost: CLEANING_COST, repackagingCost: REPACKAGING_COST, returnCostPerOrder: AVG_DELIVERY_RATE + AVG_RTO_RATE + CLEANING_COST + REPACKAGING_COST } });
+  const totals = {
+    revenue: analysis.reduce((s, p) => s + p.revenue, 0),
+    delivered: analysis.reduce((s, p) => s + p.deliveredCount, 0),
+    deliveredValue: analysis.reduce((s, p) => s + p.deliveredValue, 0),
+    returned: analysis.reduce((s, p) => s + p.returnCount, 0),
+    returnedValue: analysis.reduce((s, p) => s + p.returnValue, 0),
+    inTransit: analysis.reduce((s, p) => s + p.inTransitCount, 0),
+    inTransitValue: analysis.reduce((s, p) => s + p.inTransitValue, 0),
+    profit: analysis.reduce((s, p) => s + p.actualGrossProfit, 0),
+  };
+
+  return c.json({
+    data: analysis,
+    totals,
+    config: { shippingCharge: SHIPPING_CHARGE, avgDeliveryRate: AVG_DELIVERY_RATE, avgRtoRate: AVG_RTO_RATE, cleaningCost: CLEANING_COST, repackagingCost: REPACKAGING_COST, returnCostPerOrder: AVG_DELIVERY_RATE + AVG_RTO_RATE + CLEANING_COST + REPACKAGING_COST },
+    metaSummary: { totalSpend: totalAdSpend, totalPurchases: totalAdPurchases, avgCac: totalAdPurchases > 0 ? totalAdSpend / totalAdPurchases : 0, connected: META_TOKEN.length > 0 },
+  });
 });
 
 export default app;

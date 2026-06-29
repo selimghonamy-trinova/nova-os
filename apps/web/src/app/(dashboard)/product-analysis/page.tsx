@@ -27,10 +27,8 @@ export default function ProductAnalysisPage() {
 
   const products: any[] = data?.data ?? [];
   const cfg = data?.config ?? {};
-  const totalRevenue = products.reduce((s: number, p: any) => s + p.revenue, 0);
-  const totalUnits = products.reduce((s: number, p: any) => s + p.unitsSold, 0);
-  const totalReturns = products.reduce((s: number, p: any) => s + p.returnCount, 0);
-  const totalDelivered = products.reduce((s: number, p: any) => s + p.deliveredCount, 0);
+  const t = data?.totals ?? {};
+  const meta = data?.metaSummary ?? {};
 
   if (isLoading) return <div className="space-y-6"><Skeleton className="h-8 w-48" />{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-52 w-full" />)}</div>;
 
@@ -39,18 +37,21 @@ export default function ProductAnalysisPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Product Analysis</h1>
-          <p className="text-sm text-muted-foreground">{products.length} products · {totalUnits} units sold · {formatCurrency(totalRevenue)} revenue</p>
+          <p className="text-sm text-muted-foreground">{products.length} products · {t.delivered || 0} delivered · {formatCurrency(t.deliveredValue || 0)} revenue</p>
         </div>
         <DateRangePicker from={dateRange.from} to={dateRange.to} onChange={setDateRange} />
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <MiniKpi icon={Package} label="Products" value={String(products.length)} />
-        <MiniKpi icon={DollarSign} label="Revenue" value={formatCurrency(totalRevenue)} />
-        <MiniKpi icon={ShoppingCart} label="Units Sold" value={String(totalUnits)} />
-        <MiniKpi icon={TrendingUp} label="Delivered" value={String(totalDelivered)} color="green" />
-        <MiniKpi icon={RotateCcw} label="Returns" value={`${totalReturns} (${totalUnits > 0 ? ((totalReturns / totalUnits) * 100).toFixed(1) : 0}%)`} color="red" />
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+        <MiniKpi icon={DollarSign} label={`Delivered (${t.delivered || 0})`} value={formatCurrency(t.deliveredValue || 0)} color="green" />
+        <MiniKpi icon={RotateCcw} label={`Returned (${t.returned || 0})`} value={formatCurrency(t.returnedValue || 0)} color="red" />
+        <MiniKpi icon={Truck} label={`In Transit (${t.inTransit || 0})`} value={formatCurrency(t.inTransitValue || 0)} color="blue" />
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+        <MiniKpi icon={Target} label="Ad Spend" value={meta.totalSpend > 0 ? formatCurrency(meta.totalSpend) : "—"} />
+        <MiniKpi icon={Target} label="Avg CAC" value={meta.avgCac > 0 ? formatCurrency(meta.avgCac) : "—"} color={meta.avgCac > 0 && meta.avgCac < 150 ? "green" : meta.avgCac >= 150 ? "yellow" : undefined} />
+        <MiniKpi icon={DollarSign} label="Total Profit" value={formatCurrency(t.profit || 0)} color={(t.profit || 0) >= 0 ? "green" : "red"} />
       </div>
 
       {/* Shipping & Return Config */}
@@ -138,10 +139,10 @@ export default function ProductAnalysisPage() {
                     <div>
                       <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Delivery & Returns</p>
                       <div className="space-y-1 text-xs">
-                        <Row label="Delivered" value={String(p.deliveredCount)} color="green" />
-                        <Row label="Returned (RTO)" value={String(p.returnCount)} color="red" />
-                        {(p.totalOrders - p.deliveredCount - p.returnCount) > 0 && (
-                          <Row label="In Transit / Pending" value={String(p.totalOrders - p.deliveredCount - p.returnCount)} color="blue" />
+                        <Row label={`Delivered (${formatCurrency(p.deliveredValue)})`} value={String(p.deliveredCount)} color="green" />
+                        <Row label={`Returned (${formatCurrency(p.returnValue)})`} value={String(p.returnCount)} color="red" />
+                        {p.inTransitCount > 0 && (
+                          <Row label={`In Transit (${formatCurrency(p.inTransitValue)})`} value={String(p.inTransitCount)} color="blue" />
                         )}
                         <Row label="Return Rate" value={`${p.returnRate.toFixed(1)}%`} bold color={p.returnRate > 30 ? "red" : p.returnRate > 15 ? "yellow" : "green"} />
                         <Separator />
@@ -156,11 +157,17 @@ export default function ProductAnalysisPage() {
                         {p.metaAds.spend > 0 ? (
                           <>
                             <Row label="Ad Spend" value={formatCurrency(p.metaAds.spend)} />
-                            <Row label="CAC" value={formatCurrency(p.metaAds.cac)} />
-                            <Row label="ROAS" value={`${p.metaAds.roas.toFixed(2)}x`} color={p.metaAds.roas > 3 ? "green" : "red"} />
+                            <Row label="Impressions" value={p.metaAds.impressions.toLocaleString()} />
+                            <Row label="Clicks" value={p.metaAds.clicks.toLocaleString()} />
+                            <Row label="Purchases (Meta)" value={String(p.metaAds.purchases)} />
+                            <Row label="CAC" value={formatCurrency(p.metaAds.cac)} color={p.metaAds.cac < 150 ? "green" : p.metaAds.cac < 250 ? "yellow" : "red"} bold />
+                            <Row label="ROAS" value={`${p.metaAds.roas.toFixed(2)}x`} color={p.metaAds.roas > 3 ? "green" : p.metaAds.roas > 1 ? "yellow" : "red"} bold />
+                            {p.metaAds.campaigns?.length > 0 && (
+                              <p className="text-[9px] text-muted-foreground mt-1">{p.metaAds.campaigns.length} campaign{p.metaAds.campaigns.length > 1 ? "s" : ""}: {p.metaAds.campaigns.join(", ").slice(0, 80)}</p>
+                            )}
                           </>
                         ) : (
-                          <p className="text-muted-foreground">No Meta Ads data yet</p>
+                          <p className="text-muted-foreground">No matched campaigns</p>
                         )}
                       </div>
                     </div>
@@ -201,7 +208,7 @@ function Row({ label, value, bold, color }: { label: string; value: string; bold
 }
 
 function MiniKpi({ icon: Icon, label, value, color }: { icon: any; label: string; value: string; color?: string }) {
-  const c = color === "green" ? "text-green-600 dark:text-green-400" : color === "red" ? "text-red-600 dark:text-red-400" : "";
+  const c = color === "green" ? "text-green-600 dark:text-green-400" : color === "red" ? "text-red-600 dark:text-red-400" : color === "blue" ? "text-blue-600 dark:text-blue-400" : color === "yellow" ? "text-yellow-600 dark:text-yellow-400" : "";
   return (
     <Card><CardContent className="p-3 flex items-center gap-3">
       <div className="rounded-lg bg-muted p-2"><Icon className="h-4 w-4 text-muted-foreground" /></div>
