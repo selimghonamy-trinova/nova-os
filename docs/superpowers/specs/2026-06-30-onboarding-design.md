@@ -162,10 +162,12 @@ CREATE POLICY org_isolation ON <t>
 - `users`: policy on `org_id` as above.
 - `current_setting(..., true)` (missing-ok) avoids errors when the setting is unset.
 
-**Onboarding bootstrap problem:** org/user creation and OAuth-callback writes happen *before/around* a tenant context. Because FORCE RLS blocks even the app role, these specific writes run through a **dedicated privileged DB path**:
-- Either `SECURITY DEFINER` SQL functions (`provision_org`, `attach_integration`) owned by a role that is RLS-exempt, callable by the app role; **or**
-- a separate "system" DB connection/role used *only* by the signup + integration-callback handlers.
-Chosen approach: **`SECURITY DEFINER` functions** (keeps a single connection, narrow surface, auditable). The signup/integration writes call these; all normal request traffic stays under RLS via `app.current_org`.
+**Onboarding bootstrap problem:** org/user creation happens *before* a tenant context exists (the org doesn't exist yet). Because FORCE RLS constrains even the app role, we handle this with **command-specific policies** rather than a privileged bypass role:
+- `organizations`: **INSERT policy `WITH CHECK (true)`** (creating a new org is allowed — no authenticated endpoint inserts orgs; only the unauthenticated signup path does, which we control), while **SELECT/UPDATE/DELETE** are restricted to `id = current_setting('app.current_org', true)::uuid`.
+- Signup then, inside one transaction: `INSERT` the org → `SET LOCAL app.current_org = <new org id>` → `INSERT` the owner `users` row (now satisfies the users WITH CHECK).
+- **OAuth callbacks** arrive without our auth header, so the callback handler sets `app.current_org` from the verified signed `state` (`setOrgContext(db, orgId)`) before its `UPDATE organizations …` — which the org UPDATE policy permits since it targets that same org.
+
+This keeps a single DB connection/role, needs no `SECURITY DEFINER` function or `BYPASSRLS` attribute, and confines every write to policy-checked paths. (Refined from the initial `SECURITY DEFINER` idea during implementation planning — strictly simpler, same guarantees.)
 
 > Local dev keeps RLS effectively bypassed (single dev org, `devAuthMiddleware`), matching today's behavior. RLS correctness is validated by an automated DB test (§11), not by local feel.
 
