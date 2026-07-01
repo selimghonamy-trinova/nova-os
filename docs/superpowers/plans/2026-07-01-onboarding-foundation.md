@@ -17,8 +17,9 @@
 - **TypeScript `strict: true`** across all packages.
 - **Migrations live in** `packages/db/drizzle/`, registered in `packages/db/drizzle/meta/_journal.json`. Generate with drizzle-kit; never hand-number without updating the journal.
 - **RLS setting name is exactly** `app.current_org`, read as `current_setting('app.current_org', true)::uuid` (the `true` = missing-ok, avoids errors when unset). This matches `apps/api/src/middleware/org-context.ts` and `packages/db/src/rls.ts`.
-- **DB for applying/testing migrations:** local Docker Postgres, `DATABASE_URL=postgres://postgres:nova@localhost:5432/nova_os` (see the project's local-dev-setup notes). Known caveat: committed migrations have drifted from schema historically — after generating, **read the generated SQL** and confirm it contains only the intended change.
-- **Pre-launch assumption:** there are no real tenants/users yet (only the dev seed org `00000000-0000-0000-0000-000000000001`). New `NOT NULL` columns without defaults are therefore safe after a reseed.
+- **DB for applying/testing migrations:** use a dedicated **`nova_os_test`** database on the local Docker Postgres — `DATABASE_URL=postgres://postgres:nova@localhost:5432/nova_os_test`. The controller has provisioned it fresh and applied the existing migrations (0000–0002). Do **not** use the shared dev DB `nova_os`: it holds unrelated data, and applying FORCE-RLS there would break local dev (the dev `org-context` path does not set `app.current_org`, so scoped reads would return nothing).
+- **Use `drizzle-kit migrate`, never `push`:** `migrate` builds a correct baseline on this schema (verified). `push` fails on this schema (introspection errors on the `shipment_type` enum — the documented migration-drift issue). After generating, still **read the generated SQL** and confirm it contains only the intended change.
+- **Fresh test DB:** `nova_os_test` starts empty, so adding `NOT NULL` columns without defaults applies cleanly (no existing rows).
 
 ---
 
@@ -103,7 +104,7 @@ Expected: PASS (all cases, including the two new ones).
 
 - [ ] **Step 5: Generate the migration**
 
-Run: `cd packages/db && DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os" pnpm exec drizzle-kit generate --name add-onboarding-status-and-user-names`
+Run: `cd packages/db && DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os_test" pnpm exec drizzle-kit generate --name add-onboarding-status-and-user-names`
 
 Then **read the newest file** in `packages/db/drizzle/` (e.g. `0003_add-onboarding-status-and-user-names.sql`). Confirm it contains exactly:
 - `ALTER TYPE "public"."org_status" ADD VALUE 'onboarding';`
@@ -220,12 +221,12 @@ d("row-level security", () => {
 
 Ensure the schema is applied to the local DB first (`cd packages/db && DATABASE_URL=… pnpm exec drizzle-kit migrate`), then:
 
-Run: `DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os" pnpm --filter @nova-os/db test -- rls`
+Run: `DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os_test" pnpm --filter @nova-os/db test -- rls`
 Expected: FAIL — the `_rls_policies.sql` migration does not exist yet (`beforeAll` throws "rls_policies migration not found"). (If `DATABASE_URL` is unset the suite is skipped — for this task it must be set.)
 
 - [ ] **Step 3: Create the custom migration file**
 
-Run: `cd packages/db && DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os" pnpm exec drizzle-kit generate --custom --name rls_policies`
+Run: `cd packages/db && DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os_test" pnpm exec drizzle-kit generate --custom --name rls_policies`
 
 This creates an empty `packages/db/drizzle/000M_rls_policies.sql` and adds a journal entry. Replace the file's contents with:
 
@@ -280,13 +281,13 @@ END $$;
 
 Apply the new migration, then run the test:
 
-Run: `cd packages/db && DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os" pnpm exec drizzle-kit migrate`
-Run: `DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os" pnpm --filter @nova-os/db test -- rls`
+Run: `cd packages/db && DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os_test" pnpm exec drizzle-kit migrate`
+Run: `DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os_test" pnpm --filter @nova-os/db test -- rls`
 Expected: PASS — all three isolation cases pass.
 
 - [ ] **Step 5: Verify the full db test suite is green**
 
-Run: `DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os" pnpm --filter @nova-os/db test`
+Run: `DATABASE_URL="postgres://postgres:nova@localhost:5432/nova_os_test" pnpm --filter @nova-os/db test`
 Expected: PASS — schema unit tests + RLS integration tests.
 
 - [ ] **Step 6: Commit**
