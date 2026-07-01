@@ -56,4 +56,14 @@ describe("database schema", () => {
       expect(columns, `${name} missing orgId`).toContain("orgId");
     }
   });
+
+  it("org_status enum includes onboarding", () => {
+    expect(organizations.status.enumValues).toContain("onboarding");
+  });
+
+  it("users table has firstName and lastName columns", () => {
+    const columns = Object.keys(users);
+    expect(columns).toContain("firstName");
+    expect(columns).toContain("lastName");
+  });
 });

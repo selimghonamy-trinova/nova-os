@@ -15,6 +15,8 @@ export const users = pgTable("users", {
     .references(() => organizations.id),
   cognitoSub: varchar("cognito_sub", { length: 255 }).notNull().unique(),
   email: varchar("email", { length: 255 }).notNull(),
+  firstName: varchar("first_name", { length: 255 }).notNull(),
+  lastName: varchar("last_name", { length: 255 }).notNull(),
   role: userRoleEnum("role").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

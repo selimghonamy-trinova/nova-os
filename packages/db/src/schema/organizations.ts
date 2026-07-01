@@ -1,6 +1,6 @@
 import { pgTable, uuid, varchar, timestamp, pgEnum } from "drizzle-orm/pg-core";
 
-export const orgStatusEnum = pgEnum("org_status", ["active", "inactive"]);
+export const orgStatusEnum = pgEnum("org_status", ["active", "inactive", "onboarding"]);
 
 export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
