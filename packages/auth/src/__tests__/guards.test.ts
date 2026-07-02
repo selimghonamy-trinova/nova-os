@@ -1,44 +1,35 @@
 import { describe, it, expect } from "vitest";
-import { extractClaims } from "../jwt.js";
+import { Hono } from "hono";
+import { authMiddleware, type HonoEnv } from "../guards.js";
+import type { AuthClaims } from "../types.js";
 
-function makeJwt(payload: Record<string, unknown>): string {
-  const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
-  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  return `${header}.${body}.fake-signature`;
+const meClaims: AuthClaims = { sub: "u1", orgId: "org-1", role: "owner", email: "a@a.com" };
+
+function appWith(verify: (t: string) => Promise<AuthClaims>) {
+  const app = new Hono<HonoEnv>();
+  app.use("/p", authMiddleware(verify));
+  app.get("/p", (c) => c.json({ claims: c.get("claims") }));
+  return app;
 }
 
-describe("extractClaims", () => {
-  it("extracts org_id, role, sub from valid JWT", () => {
-    const token = makeJwt({
-      sub: "abc-123",
-      "custom:org_id": "org-456",
-      "custom:role": "owner",
-      email: "test@test.com",
+describe("authMiddleware", () => {
+  it("401 when Authorization header is missing", async () => {
+    const res = await appWith(async () => meClaims).request("/p");
+    expect(res.status).toBe(401);
+  });
+
+  it("401 when the verifier rejects", async () => {
+    const res = await appWith(async () => {
+      throw new Error("bad token");
+    }).request("/p", { headers: { Authorization: "Bearer x" } });
+    expect(res.status).toBe(401);
+  });
+
+  it("sets claims and calls the handler on a valid token", async () => {
+    const res = await appWith(async () => meClaims).request("/p", {
+      headers: { Authorization: "Bearer good" },
     });
-
-    const claims = extractClaims(`Bearer ${token}`);
-    expect(claims.sub).toBe("abc-123");
-    expect(claims.orgId).toBe("org-456");
-    expect(claims.role).toBe("owner");
-    expect(claims.email).toBe("test@test.com");
-  });
-
-  it("throws on missing org_id", () => {
-    const token = makeJwt({ sub: "abc", "custom:role": "owner" });
-    expect(() => extractClaims(token)).toThrow("Missing required JWT claims");
-  });
-
-  it("throws on invalid JWT format", () => {
-    expect(() => extractClaims("not-a-jwt")).toThrow("Invalid JWT format");
-  });
-
-  it("handles Bearer prefix case-insensitively", () => {
-    const token = makeJwt({
-      sub: "abc",
-      "custom:org_id": "org",
-      "custom:role": "viewer",
-    });
-    const claims = extractClaims(`bearer ${token}`);
-    expect(claims.role).toBe("viewer");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ claims: meClaims });
   });
 });

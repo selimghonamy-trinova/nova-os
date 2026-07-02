@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from "hono";
 import { ROLE_PERMISSIONS } from "@nova-os/shared";
-import { extractClaims } from "./jwt.js";
 import type { AuthClaims } from "./types.js";
+import type { VerifyToken } from "./verifier.js";
 
 export type HonoEnv = {
   Variables: {
@@ -9,20 +9,28 @@ export type HonoEnv = {
   };
 };
 
-export const authMiddleware: MiddlewareHandler<HonoEnv> = async (c, next) => {
-  const authHeader = c.req.header("Authorization");
-  if (!authHeader) {
-    return c.json({ error: "Unauthorized", message: "Missing Authorization header", correlationId: crypto.randomUUID() }, 401);
-  }
-
-  try {
-    const claims = extractClaims(authHeader);
-    c.set("claims", claims);
-    await next();
-  } catch {
-    return c.json({ error: "Unauthorized", message: "Invalid token", correlationId: crypto.randomUUID() }, 401);
-  }
-};
+export function authMiddleware(verify: VerifyToken): MiddlewareHandler<HonoEnv> {
+  return async (c, next) => {
+    const authHeader = c.req.header("Authorization");
+    if (!authHeader) {
+      return c.json(
+        { error: "Unauthorized", message: "Missing Authorization header", correlationId: crypto.randomUUID() },
+        401
+      );
+    }
+    try {
+      const token = authHeader.replace(/^Bearer\s+/i, "");
+      const claims = await verify(token);
+      c.set("claims", claims);
+      await next();
+    } catch {
+      return c.json(
+        { error: "Unauthorized", message: "Invalid token", correlationId: crypto.randomUUID() },
+        401
+      );
+    }
+  };
+}
 
 export function requireRole(
   resource: string,
