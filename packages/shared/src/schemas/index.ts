@@ -17,3 +17,9 @@ export {
   employeeUpdateSchema,
   type EmployeeCreate,
 } from "./employee.js";
+export {
+  signupSchema,
+  confirmSignupSchema,
+  type SignupInput,
+  type ConfirmSignupInput,
+} from "./auth.js";
