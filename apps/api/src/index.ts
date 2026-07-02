@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { handle } from "hono/aws-lambda";
 import { authMiddleware, createCognitoVerifier, type HonoEnv } from "@nova-os/auth";
@@ -6,6 +6,7 @@ import { devAuthMiddleware } from "./middleware/dev-auth.js";
 import type { Database } from "@nova-os/db";
 import { orgContextMiddleware } from "./middleware/org-context.js";
 import { errorHandler } from "./middleware/error-handler.js";
+import { isPublicPath } from "./middleware/public-paths.js";
 import {
   ordersRoutes,
   inventoryRoutes,
@@ -40,17 +41,18 @@ if (isDev) {
   );
 }
 
-app.use(
-  "/api/*",
-  isDev
-    ? devAuthMiddleware
-    : authMiddleware(
-        createCognitoVerifier({
-          region: process.env.COGNITO_REGION!,
-          userPoolId: process.env.COGNITO_USER_POOL_ID!,
-          clientId: process.env.COGNITO_CLIENT_ID!,
-        })
-      )
+const authGuard = (isDev
+  ? devAuthMiddleware
+  : authMiddleware(
+      createCognitoVerifier({
+        region: process.env.COGNITO_REGION!,
+        userPoolId: process.env.COGNITO_USER_POOL_ID!,
+        clientId: process.env.COGNITO_CLIENT_ID!,
+      })
+    )) as unknown as MiddlewareHandler<Env>;
+
+app.use("/api/*", async (c, next) =>
+  isPublicPath(c.req.path) ? next() : authGuard(c, next)
 );
 app.use("/api/*", orgContextMiddleware);
 
