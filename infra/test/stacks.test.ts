@@ -94,6 +94,7 @@ describe("CDK Stacks", () => {
               "cognito-idp:AdminUpdateUserAttributes",
               "cognito-idp:AdminAddUserToGroup",
               "cognito-idp:AdminDeleteUser",
+              "cognito-idp:AdminGetUser",
             ]),
           }),
         ]),

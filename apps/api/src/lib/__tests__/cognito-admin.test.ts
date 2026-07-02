@@ -4,6 +4,10 @@ const send = vi.fn();
 
 vi.mock("@aws-sdk/client-cognito-identity-provider", () => {
   class UsernameExistsException extends Error {}
+  class UserNotFoundException extends Error {}
+  class CodeMismatchException extends Error {}
+  class ExpiredCodeException extends Error {}
+  class LimitExceededException extends Error {}
   return {
     // NOTE: vitest 4 requires `function`/`class` (not arrow functions) for vi.fn()
     // implementations that are invoked with `new` — cognito-admin.ts constructs
@@ -28,7 +32,14 @@ vi.mock("@aws-sdk/client-cognito-identity-provider", () => {
     AdminDeleteUserCommand: vi.fn(function (input) {
       return { __type: "AdminDelete", input };
     }),
+    AdminGetUserCommand: vi.fn(function (input) {
+      return { __type: "AdminGetUser", input };
+    }),
     UsernameExistsException,
+    UserNotFoundException,
+    CodeMismatchException,
+    ExpiredCodeException,
+    LimitExceededException,
   };
 });
 
@@ -91,5 +102,37 @@ describe("cognito-admin", () => {
     const { confirmSignUp } = await load();
     await confirmSignUp("owner@x.com", "123456");
     expect(send.mock.calls[0][0].input).toMatchObject({ ClientId: "client-abc", Username: "owner@x.com", ConfirmationCode: "123456" });
+  });
+
+  it("adminUserExists returns true when AdminGetUser resolves", async () => {
+    send.mockResolvedValueOnce({ Username: "owner@x.com" });
+    const { adminUserExists } = await load();
+    const exists = await adminUserExists("owner@x.com");
+    expect(exists).toBe(true);
+    const cmd = send.mock.calls[0][0];
+    expect(cmd.__type).toBe("AdminGetUser");
+    expect(cmd.input).toMatchObject({ UserPoolId: "pool-xyz", Username: "owner@x.com" });
+  });
+
+  it("adminUserExists returns false when AdminGetUser throws UserNotFoundException", async () => {
+    // Cast to `any`: this resolves to the mocked module at runtime (a plain
+    // `class UserNotFoundException extends Error {}`), but tsc still
+    // typechecks the import against the real SDK's declared constructor
+    // shape (`ExceptionOptionType<...>`), which a bare string doesn't
+    // satisfy. The `instanceof` check in adminUserExists only cares that
+    // this is the same class reference as the mock, not its declared type.
+    const { UserNotFoundException } = (await import(
+      "@aws-sdk/client-cognito-identity-provider"
+    )) as any;
+    send.mockRejectedValueOnce(new UserNotFoundException("not found"));
+    const { adminUserExists } = await load();
+    const exists = await adminUserExists("nobody@x.com");
+    expect(exists).toBe(false);
+  });
+
+  it("adminUserExists rethrows non-UserNotFoundException errors", async () => {
+    send.mockRejectedValueOnce(new Error("network blip"));
+    const { adminUserExists } = await load();
+    await expect(adminUserExists("owner@x.com")).rejects.toThrow("network blip");
   });
 });

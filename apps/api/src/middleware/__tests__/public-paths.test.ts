@@ -10,7 +10,9 @@ describe("isPublicPath", () => {
   it("treats the OAuth callbacks as public", () => {
     expect(isPublicPath("/api/integrations/shopify/callback")).toBe(true);
     expect(isPublicPath("/api/integrations/meta/callback")).toBe(true);
-    expect(isPublicPath("/api/integrations/meta/callback?code=abc&state=xyz")).toBe(true);
+    // c.req.path is pathname-only (no query string reaches isPublicPath), but
+    // the prefix match must still allow a real sub-path under the callback.
+    expect(isPublicPath("/api/integrations/meta/callback/extra")).toBe(true);
   });
 
   it("treats authenticated + connect-initiator routes as private", () => {

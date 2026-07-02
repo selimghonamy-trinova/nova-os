@@ -10,9 +10,19 @@ const admin = {
   adminSetOrgAttributes: vi.fn(),
   adminAddToGroup: vi.fn(),
   adminDeleteUser: vi.fn(),
+  adminUserExists: vi.fn(),
 };
 class UsernameExistsException extends Error {}
-vi.mock("../../lib/cognito-admin.js", () => ({ ...admin, UsernameExistsException }));
+class CodeMismatchException extends Error {}
+class ExpiredCodeException extends Error {}
+class LimitExceededException extends Error {}
+vi.mock("../../lib/cognito-admin.js", () => ({
+  ...admin,
+  UsernameExistsException,
+  CodeMismatchException,
+  ExpiredCodeException,
+  LimitExceededException,
+}));
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
 const db = createDb(process.env.DATABASE_URL!);
@@ -44,6 +54,7 @@ afterEach(cleanup);
 
 describe("POST /api/signup", () => {
   it("creates org(onboarding) + owner user and sets custom claims", async () => {
+    admin.adminUserExists.mockResolvedValueOnce(false);
     admin.signUp.mockResolvedValueOnce({ sub: "sub-signup-1" });
     admin.adminSetOrgAttributes.mockResolvedValueOnce(undefined);
     admin.adminAddToGroup.mockResolvedValueOnce(undefined);
@@ -74,7 +85,24 @@ describe("POST /api/signup", () => {
     expect(u.role).toBe("owner");
   });
 
-  it("rolls back the org and returns 409 on duplicate email", async () => {
+  it("returns 409 with no org created when adminUserExists precheck finds an existing account", async () => {
+    admin.adminUserExists.mockResolvedValueOnce(true);
+
+    const app = await makeApp();
+    const res = await app.request("/api/signup", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ firstName: "Ada", lastName: "Lovelace", company: "SignupTest Co", email: EMAIL, password: "Str0ng!pass" }),
+    });
+
+    expect(res.status).toBe(409);
+    const rows = await db.select().from(organizations).where(eq(organizations.name, "SignupTest Co"));
+    expect(rows).toHaveLength(0); // precheck short-circuited before the org insert
+    expect(admin.signUp).not.toHaveBeenCalled();
+  });
+
+  it("rolls back the org and returns 409 when signUp throws UsernameExistsException (narrow race: precheck passed, Cognito then reports the user exists)", async () => {
+    admin.adminUserExists.mockResolvedValueOnce(false);
     admin.signUp.mockRejectedValueOnce(new UsernameExistsException("exists"));
 
     const app = await makeApp();
@@ -102,5 +130,18 @@ describe("POST /api/signup/confirm", () => {
     });
     expect(res.status).toBe(200);
     expect(admin.confirmSignUp).toHaveBeenCalledWith(EMAIL, "123456");
+  });
+
+  it("maps CodeMismatchException to 400 invalid_code", async () => {
+    admin.confirmSignUp.mockRejectedValueOnce(new CodeMismatchException("bad code"));
+    const app = await makeApp();
+    const res = await app.request("/api/signup/confirm", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: EMAIL, code: "000000" }),
+    });
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("invalid_code");
   });
 });

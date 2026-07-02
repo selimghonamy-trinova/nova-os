@@ -5,10 +5,15 @@ import {
   AdminUpdateUserAttributesCommand,
   AdminAddUserToGroupCommand,
   AdminDeleteUserCommand,
+  AdminGetUserCommand,
   UsernameExistsException,
+  UserNotFoundException,
+  CodeMismatchException,
+  ExpiredCodeException,
+  LimitExceededException,
 } from "@aws-sdk/client-cognito-identity-provider";
 
-export { UsernameExistsException };
+export { UsernameExistsException, CodeMismatchException, ExpiredCodeException, LimitExceededException };
 
 const client = new CognitoIdentityProviderClient({ region: process.env.COGNITO_REGION });
 
@@ -66,4 +71,20 @@ export async function adminAddToGroup(email: string, group: string): Promise<voi
 /** Rollback helper — remove a half-provisioned user. */
 export async function adminDeleteUser(email: string): Promise<void> {
   await client.send(new AdminDeleteUserCommand({ UserPoolId: poolId(), Username: email }));
+}
+
+/**
+ * Precheck for signup: does a Cognito user already exist for this email?
+ * Cognito's public SignUp call does NOT throw for an existing *unconfirmed*
+ * user (it resends the code and returns the same sub), so callers that need
+ * to detect "already signed up" must use this admin-only lookup instead.
+ */
+export async function adminUserExists(email: string): Promise<boolean> {
+  try {
+    await client.send(new AdminGetUserCommand({ UserPoolId: poolId(), Username: email }));
+    return true;
+  } catch (err) {
+    if (err instanceof UserNotFoundException) return false;
+    throw err;
+  }
 }

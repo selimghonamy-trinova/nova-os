@@ -42,7 +42,16 @@ d("row-level security", () => {
 
   beforeAll(async () => {
     // Apply the RLS migration (idempotent: it DROPs policies before CREATE).
-    await applyMigration(sql, rlsMigrationSql());
+    // Serialize with an advisory lock: vitest runs test files concurrently,
+    // and signup-rls.test.ts re-applies this same migration — without the
+    // lock, one file's DROP can interleave with the other's CREATE and throw
+    // "policy ... already exists".
+    await sql`select pg_advisory_lock(7270015551)`;
+    try {
+      await applyMigration(sql, rlsMigrationSql());
+    } finally {
+      await sql`select pg_advisory_unlock(7270015551)`;
+    }
     // Superusers bypass RLS even under FORCE. The local `postgres` role is a
     // superuser, so policies can only be exercised as a NON-superuser role
     // (mirrors the prod app DB role). Create it if absent; grant table access.

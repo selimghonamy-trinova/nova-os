@@ -9,7 +9,11 @@ import {
   adminSetOrgAttributes,
   adminAddToGroup,
   adminDeleteUser,
+  adminUserExists,
   UsernameExistsException,
+  CodeMismatchException,
+  ExpiredCodeException,
+  LimitExceededException,
 } from "../lib/cognito-admin.js";
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
@@ -28,11 +32,24 @@ app.post("/", async (c) => {
   const db = c.get("db");
   const { firstName, lastName, company, email, password } = signupSchema.parse(await c.req.json());
 
+  // Precheck: Cognito SignUp does NOT throw for an existing *unconfirmed* user —
+  // it silently resends the code and returns the same sub. Without this check, a
+  // double-submit-before-confirm would create a second org, collide on the
+  // `cognitoSub` unique constraint, and the rollback below would delete the
+  // Cognito user shared with the first (still-orphaned) org. This narrows but
+  // does not close the race — see report follow-up note.
+  if (await adminUserExists(email)) {
+    return c.json({ error: "conflict", message: "An account with this email already exists" }, 409);
+  }
+
   // 1. Create the tenant (permissive org_insert policy allows this with no context).
-  const [org] = await db
-    .insert(organizations)
-    .values({ name: company, status: "onboarding" })
-    .returning();
+  // Generate the id in app code and skip `.returning()`: under prod FORCE RLS,
+  // RETURNING re-applies the org_isolation SELECT policy to the inserted row,
+  // and with no app.current_org set yet that row is invisible, so the insert
+  // throws even though it wrote successfully. The plain INSERT (no RETURNING)
+  // only needs the permissive WITH CHECK (true) org_insert policy to pass.
+  const orgId = crypto.randomUUID();
+  await db.insert(organizations).values({ id: orgId, name: company, status: "onboarding" });
 
   try {
     // 2. Cognito self-signup (public web client).
@@ -40,14 +57,14 @@ app.post("/", async (c) => {
 
     try {
       // 3. Backend-only claims + group.
-      await adminSetOrgAttributes(email, org.id, "owner");
+      await adminSetOrgAttributes(email, orgId, "owner");
       await adminAddToGroup(email, "owner");
 
       // 4. Owner users row, inside the RLS bootstrap tx.
       await db.transaction(async (tx) => {
-        await setOrgContext(tx as unknown as Parameters<typeof setOrgContext>[0], org.id);
+        await setOrgContext(tx as unknown as Parameters<typeof setOrgContext>[0], orgId);
         await tx.insert(users).values({
-          orgId: org.id,
+          orgId,
           cognitoSub: sub,
           email,
           firstName,
@@ -57,23 +74,37 @@ app.post("/", async (c) => {
       });
     } catch (inner) {
       // User exists in Cognito but provisioning failed — remove it, then the org.
-      await adminDeleteUser(email).catch(() => {});
+      await adminDeleteUser(email).catch((e) =>
+        console.error("signup rollback failed: adminDeleteUser", { orgId, email, error: e })
+      );
       throw inner;
     }
   } catch (err) {
-    await deleteOrg(db, org.id).catch(() => {});
+    await deleteOrg(db, orgId).catch((e) =>
+      console.error("signup rollback failed: deleteOrg", { orgId, email, error: e })
+    );
     if (err instanceof UsernameExistsException) {
       return c.json({ error: "conflict", message: "An account with this email already exists" }, 409);
     }
     throw err; // bubbles to error-handler (500 + correlationId)
   }
 
-  return c.json({ orgId: org.id, email }, 201);
+  return c.json({ orgId, email }, 201);
 });
 
 app.post("/confirm", async (c) => {
   const { email, code } = confirmSignupSchema.parse(await c.req.json());
-  await confirmSignUp(email, code);
+  try {
+    await confirmSignUp(email, code);
+  } catch (err) {
+    if (err instanceof CodeMismatchException || err instanceof ExpiredCodeException) {
+      return c.json({ error: "invalid_code", message: "The confirmation code is invalid or has expired" }, 400);
+    }
+    if (err instanceof LimitExceededException) {
+      return c.json({ error: "rate_limited", message: "Too many attempts — please try again later" }, 429);
+    }
+    throw err; // bubbles to error-handler (500 + correlationId)
+  }
   return c.json({ confirmed: true });
 });
 

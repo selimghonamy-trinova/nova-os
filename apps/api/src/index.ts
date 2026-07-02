@@ -42,6 +42,9 @@ if (isDev) {
   );
 }
 
+// Both middlewares are typed for the narrower `HonoEnv` (no `db` variable) and
+// only ever read/write auth-related context — they never touch `c.get/set("db")`
+// — so widening them to this file's `Env` (HonoEnv + db) is safe.
 const authGuard = (isDev
   ? devAuthMiddleware
   : authMiddleware(
