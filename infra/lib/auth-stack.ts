@@ -10,7 +10,8 @@ export class AuthStack extends cdk.Stack {
     super(scope, id, props);
 
     this.userPool = new cognito.UserPool(this, "UserPool", {
-      selfSignUpEnabled: false,
+      selfSignUpEnabled: true,
+      autoVerify: { email: true },
       signInAliases: { email: true },
       standardAttributes: { email: { required: true, mutable: false } },
       customAttributes: {
@@ -37,10 +38,18 @@ export class AuthStack extends cdk.Stack {
       });
     }
 
+    const clientReadAttributes = new cognito.ClientAttributes()
+      .withStandardAttributes({ email: true, givenName: true, familyName: true, emailVerified: true })
+      .withCustomAttributes("org_id", "role");
+    const clientWriteAttributes = new cognito.ClientAttributes()
+      .withStandardAttributes({ email: true, givenName: true, familyName: true });
+
     this.userPoolClient = this.userPool.addClient("WebClient", {
       authFlows: { userSrp: true },
       idTokenValidity: cdk.Duration.hours(1),
       refreshTokenValidity: cdk.Duration.days(30),
+      readAttributes: clientReadAttributes,
+      writeAttributes: clientWriteAttributes,
     });
 
     new cdk.CfnOutput(this, "UserPoolId", {

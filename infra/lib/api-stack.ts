@@ -16,6 +16,7 @@ interface ApiStackProps extends cdk.StackProps {
   rdsProxy: rds.DatabaseProxy;
   bucket: s3.Bucket;
   userPool: cognito.UserPool;
+  userPoolClient: cognito.IUserPoolClient;
 }
 
 export class ApiStack extends cdk.Stack {
@@ -37,6 +38,9 @@ export class ApiStack extends cdk.Stack {
         DATABASE_URL: `postgresql://${props.rdsProxy.endpoint}:5432/nova_os`,
         BUCKET_NAME: props.bucket.bucketName,
         NODE_OPTIONS: "--enable-source-maps",
+        COGNITO_REGION: this.region,
+        COGNITO_USER_POOL_ID: props.userPool.userPoolId,
+        COGNITO_CLIENT_ID: props.userPoolClient.userPoolClientId,
       },
     });
 
@@ -44,7 +48,12 @@ export class ApiStack extends cdk.Stack {
     props.bucket.grantReadWrite(this.apiLambda);
     this.apiLambda.addToRolePolicy(
       new iam.PolicyStatement({
-        actions: ["secretsmanager:GetSecretValue"],
+        actions: [
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:CreateSecret",
+          "secretsmanager:PutSecretValue",
+          "secretsmanager:TagResource",
+        ],
         resources: [
           `arn:aws:secretsmanager:${this.region}:${this.account}:secret:nova-os/*`,
         ],

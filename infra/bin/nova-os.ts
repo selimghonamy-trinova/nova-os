@@ -30,6 +30,7 @@ const api = new ApiStack(app, `${prefix}-Api`, {
   rdsProxy: data.rdsProxy,
   bucket: data.bucket,
   userPool: auth.userPool,
+  userPoolClient: auth.userPoolClient,
 });
 
 const webhook = new WebhookStack(app, `${prefix}-Webhook`, {
