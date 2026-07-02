@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { NetworkStack } from "../lib/network-stack.js";
@@ -6,6 +8,17 @@ import { AuthStack } from "../lib/auth-stack.js";
 import { ApiStack } from "../lib/api-stack.js";
 
 const awsEnv = { account: "123", region: "me-south-1" };
+
+// ApiStack's lambda.Code.fromAsset("../apps/api/dist") is resolved by CDK
+// relative to the process CWD (the `infra/` package dir under
+// `pnpm --filter infra test` / turbo), i.e. `<repo>/apps/api/dist`.
+// `apps/api/dist` is gitignored and not built by `turbo typecheck`/`turbo
+// test` (infra doesn't declare apps/api as a workspace dep), so on a clean
+// CI checkout it won't exist and CDK's AssetStaging would statSync-throw at
+// synth time. Resolve via __dirname (this file's own location) rather than
+// CWD so the check is robust no matter where jest is invoked from.
+const API_DIST_PATH = resolve(__dirname, "../../apps/api/dist");
+const hasApiDist = existsSync(API_DIST_PATH);
 
 function apiTemplate(): Template {
   const app = new cdk.App();
@@ -51,7 +64,14 @@ describe("CDK Stacks", () => {
     });
   });
 
-  it("ApiStack grants Secrets Manager write on nova-os/* secrets", () => {
+  if (!hasApiDist) {
+    console.warn(
+      `[stacks.test.ts] Skipping ApiStack synth test: ${API_DIST_PATH} not found. ` +
+        "Run `pnpm --filter @nova-os/api build` to generate it before this test can run.",
+    );
+  }
+
+  (hasApiDist ? it : it.skip)("ApiStack grants Secrets Manager write on nova-os/* secrets", () => {
     const t = apiTemplate();
     t.hasResourceProperties("AWS::IAM::Policy", {
       PolicyDocument: {
