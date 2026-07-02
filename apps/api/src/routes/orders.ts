@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, desc, asc, sql, and, gte, lte, or, ilike } from "drizzle-orm";
+import { eq, desc, asc, sql, and, gte, lte, or, ilike, getTableColumns } from "drizzle-orm";
 import { orders, orderLineItems, shipments, refundsReturns } from "@nova-os/db";
 import { requireRole, type HonoEnv } from "@nova-os/auth";
 import { orderListParamsSchema } from "@nova-os/shared";
@@ -38,7 +38,7 @@ app.get("/", requireRole("orders", "r"), async (c) => {
 
   const [data, countResult] = await Promise.all([
     db.select({
-      ...orders,
+      ...getTableColumns(orders),
       shipmentCount: sql<number>`(select count(*) from shipments where shipments.order_id = ${orders.id})`,
     }).from(orders).where(where).orderBy(sortDir(sortCol)).limit(params.limit).offset(offset),
     db.select({ count: sql<number>`count(*)` }).from(orders).where(where),
