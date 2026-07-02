@@ -211,7 +211,7 @@ Built with the existing design system (shadcn `Card`/`Button`/`Input`/`Badge`, `
 - **JWT signatures verified** against Cognito JWKS (closes the current forgeable-claims hole).
 - **OAuth CSRF/replay:** signed, short-lived `state`; Shopify request-HMAC verified; reject cross-org shop reuse.
 - **Secrets:** never in code/DB rows (only ARNs); least-privilege IAM scoped to `nova-os/*`; remove committed Shopify secret and rotate it.
-- **RLS FORCE** ensures even app role is constrained; bootstrap writes confined to audited `SECURITY DEFINER` functions.
+- **RLS FORCE** ensures even the app role is constrained; the signup bootstrap relies on command-specific policies (permissive `org_insert` + set-context-before-child-insert, per §9), not a privileged bypass role.
 - **Least-privilege scopes:** Shopify read-only; Meta only `ads_read`/insights/business_management.
 
 ## 13. External prerequisites (owner-provided, before live OAuth)
@@ -220,7 +220,7 @@ Built with the existing design system (shadcn `Card`/`Button`/`Input`/`Badge`, `
 - Until these exist, flows are wired against placeholders and unit/integration-tested with mocked providers; full end-to-end is blocked on app registration.
 
 ## 14. Implementation phasing (detailed in the plan)
-1. **Data model + RLS** (migration: `onboarding` status, user names, enable/force RLS + policies + `SECURITY DEFINER` provisioning functions).
+1. **Data model + RLS** (migration: `onboarding` status, user names, enable/force RLS + policies + permissive `org_insert` bootstrap policy — see §9). ✅ Implemented in `docs/superpowers/plans/2026-07-01-onboarding-foundation.md`.
 2. **Secrets module + platform secrets + IAM** (infra).
 3. **Real Cognito auth**: pool changes, `aws-jwt-verify`, `authMiddleware`, `/api/me`, frontend auth hook + login/verify/signup pages.
 4. **Signup API** (org+owner provisioning, rollback).
