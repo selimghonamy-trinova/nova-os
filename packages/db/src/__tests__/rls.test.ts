@@ -3,6 +3,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { sql as rawSql } from "drizzle-orm";
+import { setOrgContext } from "../rls.js";
+import { users as usersTable } from "../schema/index.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 // Integration test: requires a live Postgres with the schema already applied.
@@ -93,5 +97,38 @@ d("row-level security", () => {
                  values (${ORG_B}, 'sub-evil', 'evil@x.com', 'E', 'Vil', 'owner')`;
       })
     ).rejects.toThrow();
+  });
+
+  it("setOrgContext helper emits valid SQL and scopes reads to the org", async () => {
+    const db = drizzle(sql);
+    const rows = await db.transaction(async (tx) => {
+      // The real helper — would throw if it emitted `SET LOCAL ... = $1`.
+      await setOrgContext(tx as unknown as Parameters<typeof setOrgContext>[0], ORG_A);
+      await tx.execute(rawSql.raw(`set local role "${APP_ROLE}"`));
+      return tx.select({ orgId: usersTable.orgId }).from(usersTable);
+    });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.orgId === ORG_A)).toBe(true);
+  });
+
+  it("every table with an org_id column has FORCE RLS + org_isolation policy", async () => {
+    const orgTables = await sql`
+      select table_name from information_schema.columns
+      where table_schema = 'public' and column_name = 'org_id'`;
+    expect(orgTables.length).toBeGreaterThan(0);
+    for (const { table_name } of orgTables) {
+      const [cls] = await sql`
+        select relforcerowsecurity from pg_class
+        where relname = ${table_name} and relnamespace = 'public'::regnamespace`;
+      expect(cls?.relforcerowsecurity, `${table_name} is not FORCE RLS`).toBe(true);
+      const [pol] = await sql`
+        select 1 as ok from pg_policies
+        where schemaname = 'public' and tablename = ${table_name} and policyname = 'org_isolation'`;
+      expect(pol?.ok, `${table_name} missing org_isolation policy`).toBe(1);
+    }
+    const [orgCls] = await sql`
+      select relforcerowsecurity from pg_class
+      where relname = 'organizations' and relnamespace = 'public'::regnamespace`;
+    expect(orgCls?.relforcerowsecurity, "organizations is not FORCE RLS").toBe(true);
   });
 });

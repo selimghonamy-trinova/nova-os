@@ -5,5 +5,7 @@ export async function setOrgContext(
   db: PostgresJsDatabase,
   orgId: string
 ): Promise<void> {
-  await db.execute(sql`SET LOCAL app.current_org = ${orgId}`);
+  // `SET LOCAL <name> = $1` is rejected by Postgres (no bind params in SET).
+  // set_config(name, value, is_local=true) is the bind-safe, transaction-scoped equivalent.
+  await db.execute(sql`select set_config('app.current_org', ${orgId}, true)`);
 }
