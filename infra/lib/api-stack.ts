@@ -59,6 +59,17 @@ export class ApiStack extends cdk.Stack {
         ],
       }),
     );
+    this.apiLambda.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: [
+          "cognito-idp:AdminUpdateUserAttributes",
+          "cognito-idp:AdminAddUserToGroup",
+          "cognito-idp:AdminDeleteUser",
+          "cognito-idp:AdminGetUser",
+        ],
+        resources: [props.userPool.userPoolArn],
+      }),
+    );
 
     const httpApi = new apigwv2.HttpApi(this, "HttpApi", {
       corsPreflight: {

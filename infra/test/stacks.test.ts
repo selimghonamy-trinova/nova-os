@@ -83,4 +83,21 @@ describe("CDK Stacks", () => {
       },
     });
   });
+
+  (hasApiDist ? it : it.skip)("ApiStack grants Cognito admin actions on the user pool", () => {
+    const t = apiTemplate();
+    t.hasResourceProperties("AWS::IAM::Policy", {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: Match.arrayWith([
+              "cognito-idp:AdminUpdateUserAttributes",
+              "cognito-idp:AdminAddUserToGroup",
+              "cognito-idp:AdminDeleteUser",
+            ]),
+          }),
+        ]),
+      },
+    });
+  });
 });
