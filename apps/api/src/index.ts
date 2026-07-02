@@ -22,6 +22,7 @@ import {
   returnsRoutes,
   productAnalysisRoutes,
   orderOperationsRoutes,
+  meRoutes,
 } from "./routes/index.js";
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
@@ -68,6 +69,7 @@ app.route("/api/customers", customersRoutes);
 app.route("/api/returns", returnsRoutes);
 app.route("/api/product-analysis", productAnalysisRoutes);
 app.route("/api/order-operations", orderOperationsRoutes);
+app.route("/api/me", meRoutes);
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 
