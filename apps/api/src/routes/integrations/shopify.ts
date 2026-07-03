@@ -1,11 +1,14 @@
 import { Hono } from "hono";
-import { and, eq, ne } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import postgres from "postgres";
 import { organizations, setOrgContext, type Database } from "@nova-os/db";
 import { requireRole, type HonoEnv } from "@nova-os/auth";
 import { buildInstallUrl, verifyOAuthHmac, exchangeCode, registerWebhook } from "@nova-os/shopify";
 import { signState, verifyState } from "../../lib/oauth-state.js";
 import { getShopifyAppConfig, getOAuthStateKey } from "../../lib/platform-config.js";
 import { putOrgSecret } from "../../lib/secrets.js";
+
+const SHOP_DOMAIN_UNIQUE_CONSTRAINT = "organizations_shopify_domain_unique";
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
 
@@ -45,14 +48,26 @@ app.get("/callback", async (c) => {
   const shop = q.shop;
   if (!SHOP_RE.test(shop)) return c.json({ error: "invalid_shop", correlationId: crypto.randomUUID() }, 400);
 
-  // Reject a shop already linked to a different org (app-level 409; DB unique index is the backstop).
-  const conflict = await db
-    .select({ id: organizations.id })
-    .from(organizations)
-    .where(and(eq(organizations.shopifyDomain, shop), ne(organizations.id, orgId)))
-    .limit(1);
-  if (conflict.length > 0) {
-    return c.json({ error: "conflict", message: "This store is already connected to another account", correlationId: crypto.randomUUID() }, 409);
+  // Reserve the shop domain before doing any Shopify/secret work. Under RLS the app role
+  // can only SELECT its own org's row, so an app-level "is this shop taken?" SELECT is
+  // always empty for another org's row and can never catch a real conflict (it's dead code
+  // in prod). The organizations_shopify_domain_unique index is the only check that fires
+  // regardless of RLS visibility, so we let the reservation UPDATE hit it first -- before
+  // Shopify's one-time code is exchanged or any secret is written -- so a conflict never
+  // orphans a token in Secrets Manager.
+  try {
+    await db.transaction(async (tx) => {
+      await setOrgContext(tx as unknown as Parameters<typeof setOrgContext>[0], orgId);
+      await tx.update(organizations).set({ shopifyDomain: shop }).where(eq(organizations.id, orgId));
+    });
+  } catch (err) {
+    // Drizzle wraps driver errors in a DrizzleQueryError; the raw postgres.js PostgresError
+    // (with the wire-protocol `code`/`constraint_name` fields) is its `.cause`.
+    const cause = err instanceof Error && err.cause instanceof Error ? err.cause : err;
+    if (cause instanceof postgres.PostgresError && cause.code === "23505" && cause.constraint_name === SHOP_DOMAIN_UNIQUE_CONSTRAINT) {
+      return c.json({ error: "conflict", message: "This store is already connected to another account", correlationId: crypto.randomUUID() }, 409);
+    }
+    throw err;
   }
 
   const { accessToken, scope } = await exchangeCode({ shop, clientId, clientSecret, code: q.code });
@@ -60,12 +75,19 @@ app.get("/callback", async (c) => {
 
   await db.transaction(async (tx) => {
     await setOrgContext(tx as unknown as Parameters<typeof setOrgContext>[0], orgId);
-    await tx.update(organizations).set({ shopifyDomain: shop, shopifySecretArn: arn }).where(eq(organizations.id, orgId));
+    await tx.update(organizations).set({ shopifySecretArn: arn }).where(eq(organizations.id, orgId));
   });
 
+  // Webhook (re)registration is best-effort: the connection is established once the token
+  // is stored and the shop is linked, so a webhook failure here is a tracked follow-up
+  // (reconciliation), not a reason to fail the whole connect flow.
   const address = `${process.env.APP_BASE_URL}/api/webhooks/shopify`;
   for (const topic of WEBHOOK_TOPICS) {
-    await registerWebhook({ shop, accessToken, topic, address });
+    try {
+      await registerWebhook({ shop, accessToken, topic, address });
+    } catch (e) {
+      console.error("shopify webhook registration failed", { shop, topic, error: e });
+    }
   }
 
   return c.redirect(`${process.env.APP_BASE_URL}/onboarding?shopify=connected`);

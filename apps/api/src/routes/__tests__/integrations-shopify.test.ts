@@ -42,7 +42,14 @@ async function makeApp() {
   return app;
 }
 
-beforeEach(() => { shopify.verifyOAuthHmac.mockReturnValue(true); putOrgSecret.mockClear(); shopify.registerWebhook.mockClear(); process.env.APP_BASE_URL = "https://app.nova"; });
+beforeEach(() => {
+  shopify.verifyOAuthHmac.mockReturnValue(true);
+  putOrgSecret.mockClear();
+  shopify.registerWebhook.mockClear();
+  shopify.registerWebhook.mockImplementation(async () => {});
+  shopify.exchangeCode.mockClear();
+  process.env.APP_BASE_URL = "https://app.nova";
+});
 afterEach(async () => {
   for (const id of orgIds.splice(0)) {
     await db.transaction(async (tx) => { await setOrgContext(tx as any, id); await tx.delete(organizations).where(eq(organizations.id, id)); });
@@ -73,7 +80,7 @@ describe("GET /api/integrations/shopify/callback", () => {
     expect(res.status).toBe(401);
   });
 
-  it("409s when the shop is already linked to another org", async () => {
+  it("409s when the shop is already linked to another org, via the unique index, before any exchange/secret write", async () => {
     const otherId = crypto.randomUUID();
     await db.insert(organizations).values({ id: otherId, name: "Other Co", shopifyDomain: "taken.myshopify.com", status: "active" });
     orgIds.push(otherId);
@@ -82,5 +89,27 @@ describe("GET /api/integrations/shopify/callback", () => {
     const app = await makeApp();
     const res = await app.request(`/api/integrations/shopify/callback?shop=taken.myshopify.com&code=c&state=${encodeURIComponent(state)}&hmac=h&timestamp=1`);
     expect(res.status).toBe(409);
+    // Reserve-first: the conflict is caught by the organizations_shopify_domain_unique
+    // index on the reservation UPDATE, before Shopify's one-time code is exchanged or any
+    // secret is written (and before RLS visibility could ever matter, since this fires
+    // even for the superuser test connection).
+    expect(shopify.exchangeCode).not.toHaveBeenCalled();
+    expect(putOrgSecret).not.toHaveBeenCalled();
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
+    expect(org.shopifyDomain).toBeNull();
+  });
+
+  it("still redirects (302) when a webhook registration fails, since it's best-effort", async () => {
+    shopify.registerWebhook.mockImplementationOnce(async () => {});
+    shopify.registerWebhook.mockImplementationOnce(async () => { throw new Error("boom"); });
+    const orgId = await seedOrg();
+    const state = signState(orgId, "state-key");
+    const app = await makeApp();
+    const res = await app.request(`/api/integrations/shopify/callback?shop=demo.myshopify.com&code=c&state=${encodeURIComponent(state)}&hmac=h&timestamp=1`);
+    expect(res.status).toBe(302);
+    expect(putOrgSecret).toHaveBeenCalled();
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
+    expect(org.shopifyDomain).toBe("demo.myshopify.com");
+    expect(org.shopifySecretArn).toContain("nova-os/");
   });
 });
