@@ -36,6 +36,13 @@
       "when": 1782924828928,
       "tag": "0004_rls_policies",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1783200000000,
+      "tag": "0005_shopify_domain_unique",
+      "breakpoints": true
     }
   ]
 }
