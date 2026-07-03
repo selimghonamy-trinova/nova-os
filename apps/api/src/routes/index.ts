@@ -15,3 +15,4 @@ export { default as productAnalysisRoutes } from "./product-analysis.js";
 export { default as orderOperationsRoutes } from "./order-operations.js";
 export { default as meRoutes } from "./me.js";
 export { default as signupRoutes } from "./signup.js";
+export { default as shopifyIntegrationRoutes } from "./integrations/shopify.js";
