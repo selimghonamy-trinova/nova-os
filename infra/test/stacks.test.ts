@@ -21,7 +21,7 @@ const API_DIST_PATH = resolve(__dirname, "../../apps/api/dist");
 const hasApiDist = existsSync(API_DIST_PATH);
 
 function apiTemplate(): Template {
-  const app = new cdk.App();
+  const app = new cdk.App({ context: { appBaseUrl: "https://app.test.example", apiBaseUrl: "https://api.test.example" } });
   const network = new NetworkStack(app, "TestNetwork2", { env: awsEnv });
   const data = new DataStack(app, "TestData", { env: awsEnv, vpc: network.vpc });
   const auth = new AuthStack(app, "TestAuth2", { env: awsEnv });
@@ -109,6 +109,7 @@ describe("CDK Stacks", () => {
         Variables: Match.objectLike({
           SHOPIFY_REDIRECT_URL: Match.anyValue(),
           META_REDIRECT_URL: Match.anyValue(),
+          API_BASE_URL: Match.anyValue(),
           APP_BASE_URL: Match.anyValue(),
         }),
       },

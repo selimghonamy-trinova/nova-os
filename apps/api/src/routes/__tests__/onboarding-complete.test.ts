@@ -43,4 +43,13 @@ describe("PATCH /api/onboarding/complete", () => {
     const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
     expect(org.status).toBe("onboarding");
   });
+
+  it("400s when Meta is authorized but no ad account is selected", async () => {
+    const orgId = await seedOrg({ shopifySecretArn: "a", metaSecretArn: "b", bostaSecretArn: "c" }); // metaAdAccountId missing
+    const app = await makeApp(orgId);
+    const res = await app.request("/api/onboarding/complete", { method: "PATCH" });
+    expect(res.status).toBe(400);
+    const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
+    expect(org.status).toBe("onboarding");
+  });
 });

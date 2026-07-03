@@ -13,8 +13,8 @@ app.patch("/complete", requireRole("settings", "rw"), async (c) => {
   const [org] = await db.select().from(organizations).where(eq(organizations.id, claims.orgId)).limit(1);
   if (!org) return c.json({ error: "not_found", correlationId: crypto.randomUUID() }, 404);
 
-  if (!org.shopifySecretArn || !org.metaSecretArn || !org.bostaSecretArn) {
-    return c.json({ error: "incomplete", message: "Connect Shopify, Meta, and Bosta before finishing", correlationId: crypto.randomUUID() }, 400);
+  if (!org.shopifySecretArn || !org.metaSecretArn || !org.metaAdAccountId || !org.bostaSecretArn) {
+    return c.json({ error: "incomplete", message: "Connect Shopify, Meta (with an ad account selected), and Bosta before finishing", correlationId: crypto.randomUUID() }, 400);
   }
 
   await db.update(organizations).set({ status: "active" }).where(eq(organizations.id, claims.orgId));

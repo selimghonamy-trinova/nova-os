@@ -81,7 +81,7 @@ app.get("/callback", async (c) => {
   // Webhook (re)registration is best-effort: the connection is established once the token
   // is stored and the shop is linked, so a webhook failure here is a tracked follow-up
   // (reconciliation), not a reason to fail the whole connect flow.
-  const address = `${process.env.APP_BASE_URL}/api/webhooks/shopify`;
+  const address = `${process.env.API_BASE_URL}/api/webhooks/shopify`;
   for (const topic of WEBHOOK_TOPICS) {
     try {
       await registerWebhook({ shop, accessToken, topic, address });

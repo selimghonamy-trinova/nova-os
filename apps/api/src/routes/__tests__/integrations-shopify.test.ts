@@ -49,6 +49,7 @@ beforeEach(() => {
   shopify.registerWebhook.mockImplementation(async () => {});
   shopify.exchangeCode.mockClear();
   process.env.APP_BASE_URL = "https://app.nova";
+  process.env.API_BASE_URL = "https://api.test";
 });
 afterEach(async () => {
   for (const id of orgIds.splice(0)) {

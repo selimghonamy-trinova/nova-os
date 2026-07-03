@@ -26,8 +26,14 @@ export class ApiStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
 
-    const appBaseUrl: string =
-      this.node.tryGetContext("appBaseUrl") ?? "https://app.example.com";
+    const appBaseUrl: string | undefined = this.node.tryGetContext("appBaseUrl");
+    const apiBaseUrl: string | undefined = this.node.tryGetContext("apiBaseUrl");
+    if (!appBaseUrl) {
+      throw new Error("Missing required CDK context 'appBaseUrl' (dashboard base URL, e.g. https://app.nova). Pass -c appBaseUrl=... or set it in cdk.json context.");
+    }
+    if (!apiBaseUrl) {
+      throw new Error("Missing required CDK context 'apiBaseUrl' (API base URL, e.g. https://api.nova). Pass -c apiBaseUrl=... or set it in cdk.json context.");
+    }
 
     this.apiLambda = new lambda.Function(this, "ApiLambda", {
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -44,8 +50,9 @@ export class ApiStack extends cdk.Stack {
         COGNITO_REGION: this.region,
         COGNITO_USER_POOL_ID: props.userPool.userPoolId,
         COGNITO_CLIENT_ID: props.userPoolClient.userPoolClientId,
-        SHOPIFY_REDIRECT_URL: `${appBaseUrl}/api/integrations/shopify/callback`,
-        META_REDIRECT_URL: `${appBaseUrl}/api/integrations/meta/callback`,
+        SHOPIFY_REDIRECT_URL: `${apiBaseUrl}/api/integrations/shopify/callback`,
+        META_REDIRECT_URL: `${apiBaseUrl}/api/integrations/meta/callback`,
+        API_BASE_URL: apiBaseUrl,
         APP_BASE_URL: appBaseUrl,
       },
     });

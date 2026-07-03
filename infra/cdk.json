@@ -2,6 +2,8 @@
   "app": "npx tsx bin/nova-os.ts",
   "context": {
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
-    "@aws-cdk/core:newStyleStackSynthesis": true
+    "@aws-cdk/core:newStyleStackSynthesis": true,
+    "appBaseUrl": "http://localhost:3000",
+    "apiBaseUrl": "http://localhost:3001"
   }
 }
