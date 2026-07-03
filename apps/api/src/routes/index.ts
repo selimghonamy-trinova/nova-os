@@ -17,3 +17,5 @@ export { default as meRoutes } from "./me.js";
 export { default as signupRoutes } from "./signup.js";
 export { default as shopifyIntegrationRoutes } from "./integrations/shopify.js";
 export { default as metaIntegrationRoutes } from "./integrations/meta.js";
+export { default as bostaIntegrationRoutes } from "./integrations/bosta.js";
+export { default as onboardingRoutes } from "./onboarding.js";

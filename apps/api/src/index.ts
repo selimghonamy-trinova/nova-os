@@ -27,6 +27,8 @@ import {
   signupRoutes,
   shopifyIntegrationRoutes,
   metaIntegrationRoutes,
+  bostaIntegrationRoutes,
+  onboardingRoutes,
 } from "./routes/index.js";
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
@@ -81,6 +83,8 @@ app.route("/api/me", meRoutes);
 app.route("/api/signup", signupRoutes);
 app.route("/api/integrations/shopify", shopifyIntegrationRoutes);
 app.route("/api/integrations/meta", metaIntegrationRoutes);
+app.route("/api/integrations/bosta", bostaIntegrationRoutes);
+app.route("/api/onboarding", onboardingRoutes);
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 
