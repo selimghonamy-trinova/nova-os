@@ -23,3 +23,4 @@ export {
   type SignupInput,
   type ConfirmSignupInput,
 } from "./auth.js";
+export { adAccountSchema, bostaKeySchema } from "./integrations.js";

@@ -16,3 +16,4 @@ export { default as orderOperationsRoutes } from "./order-operations.js";
 export { default as meRoutes } from "./me.js";
 export { default as signupRoutes } from "./signup.js";
 export { default as shopifyIntegrationRoutes } from "./integrations/shopify.js";
+export { default as metaIntegrationRoutes } from "./integrations/meta.js";
