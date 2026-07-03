@@ -26,6 +26,9 @@ export class ApiStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
 
+    const appBaseUrl: string =
+      this.node.tryGetContext("appBaseUrl") ?? "https://app.example.com";
+
     this.apiLambda = new lambda.Function(this, "ApiLambda", {
       runtime: lambda.Runtime.NODEJS_22_X,
       handler: "index.handler",
@@ -41,6 +44,9 @@ export class ApiStack extends cdk.Stack {
         COGNITO_REGION: this.region,
         COGNITO_USER_POOL_ID: props.userPool.userPoolId,
         COGNITO_CLIENT_ID: props.userPoolClient.userPoolClientId,
+        SHOPIFY_REDIRECT_URL: `${appBaseUrl}/api/integrations/shopify/callback`,
+        META_REDIRECT_URL: `${appBaseUrl}/api/integrations/meta/callback`,
+        APP_BASE_URL: appBaseUrl,
       },
     });
 

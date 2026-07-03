@@ -101,4 +101,17 @@ describe("CDK Stacks", () => {
       },
     });
   });
+
+  (hasApiDist ? it : it.skip)("ApiStack sets the connect-flow config env on the API Lambda", () => {
+    const t = apiTemplate();
+    t.hasResourceProperties("AWS::Lambda::Function", {
+      Environment: {
+        Variables: Match.objectLike({
+          SHOPIFY_REDIRECT_URL: Match.anyValue(),
+          META_REDIRECT_URL: Match.anyValue(),
+          APP_BASE_URL: Match.anyValue(),
+        }),
+      },
+    });
+  });
 });
