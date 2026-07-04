@@ -70,6 +70,7 @@ interface TopbarProps {
 export function Topbar({ title }: TopbarProps) {
   const pathname = usePathname();
   const { user } = useAuth();
+  if (!user) return null;
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [lastSynced] = React.useState(() => new Date());
 

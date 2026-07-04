@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/hooks/use-auth";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  if (!user) return null;
 
   return (
     <div className="flex min-h-screen bg-background">

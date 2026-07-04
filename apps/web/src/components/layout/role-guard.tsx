@@ -80,6 +80,7 @@ export function RoleGuard({
 }: RoleGuardProps) {
   const { user } = useAuth();
   const router = useRouter();
+  if (!user) return null;
   const allowed = hasAccess(user.role, resource, access);
 
   useEffect(() => {

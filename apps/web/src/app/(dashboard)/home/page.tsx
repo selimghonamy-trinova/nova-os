@@ -51,6 +51,7 @@ const shippingStatusColors: Record<string, string> = {
 
 export default function HomePage() {
   const { user } = useAuth();
+  if (!user) return null;
   const today = new Date();
   const todayStr = format(today, "yyyy-MM-dd");
   const fromStr = "2026-06-01";

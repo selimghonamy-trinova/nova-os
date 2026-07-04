@@ -112,6 +112,7 @@ export function Sidebar({ role, mobile = false }: SidebarProps) {
   const { collapsed, toggle } = useCollapsed();
   const { theme, setTheme } = useTheme();
   const { user, logout } = useAuth();
+  if (!user) return null;
 
   // In mobile mode, never show collapsed and always show the sidebar
   const isCollapsed = mobile ? false : collapsed;
