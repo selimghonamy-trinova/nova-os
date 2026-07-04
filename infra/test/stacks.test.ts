@@ -64,6 +64,16 @@ describe("CDK Stacks", () => {
     });
   });
 
+  it("AuthStack outputs the user pool id and region for the web client", () => {
+    const app = new cdk.App();
+    const stack = new AuthStack(app, "TestAuthOut", { env: { account: "123", region: "me-south-1" } });
+    const t = Template.fromStack(stack);
+    const outputs = t.findOutputs("*");
+    const keys = Object.keys(outputs);
+    expect(keys).toContain("UserPoolIdOut");
+    expect(keys).toContain("CognitoRegionOut");
+  });
+
   if (!hasApiDist) {
     console.warn(
       `[stacks.test.ts] Skipping ApiStack synth test: ${API_DIST_PATH} not found. ` +

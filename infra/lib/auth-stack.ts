@@ -58,5 +58,11 @@ export class AuthStack extends cdk.Stack {
     new cdk.CfnOutput(this, "UserPoolClientId", {
       value: this.userPoolClient.userPoolClientId,
     });
+    new cdk.CfnOutput(this, "UserPoolIdOut", {
+      value: this.userPool.userPoolId,
+    });
+    new cdk.CfnOutput(this, "CognitoRegionOut", {
+      value: this.region,
+    });
   }
 }
