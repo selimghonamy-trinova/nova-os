@@ -38,16 +38,16 @@ app.get("/callback", async (c) => {
   const { clientId, clientSecret } = await getShopifyAppConfig();
 
   if (!verifyOAuthHmac(q, clientSecret)) {
-    return c.json({ error: "invalid_hmac", correlationId: crypto.randomUUID() }, 401);
+    return c.redirect(`${process.env.APP_BASE_URL}/onboarding?shopify=error&reason=invalid`);
   }
   let orgId: string;
   try {
     ({ orgId } = verifyState(q.state, await getOAuthStateKey()));
   } catch {
-    return c.json({ error: "invalid_state", correlationId: crypto.randomUUID() }, 401);
+    return c.redirect(`${process.env.APP_BASE_URL}/onboarding?shopify=error&reason=invalid`);
   }
   const shop = q.shop;
-  if (!SHOP_RE.test(shop)) return c.json({ error: "invalid_shop", correlationId: crypto.randomUUID() }, 400);
+  if (!SHOP_RE.test(shop)) return c.redirect(`${process.env.APP_BASE_URL}/onboarding?shopify=error&reason=invalid_shop`);
 
   // Reserve the shop domain before doing any Shopify/secret work. Under RLS the app role
   // can only SELECT its own org's row, so an app-level "is this shop taken?" SELECT is
@@ -66,7 +66,7 @@ app.get("/callback", async (c) => {
     // (with the wire-protocol `code`/`constraint_name` fields) is its `.cause`.
     const cause = err instanceof Error && err.cause instanceof Error ? err.cause : err;
     if (cause instanceof postgres.PostgresError && cause.code === "23505" && cause.constraint_name === SHOP_DOMAIN_UNIQUE_CONSTRAINT) {
-      return c.json({ error: "conflict", message: "This store is already connected to another account", correlationId: crypto.randomUUID() }, 409);
+      return c.redirect(`${process.env.APP_BASE_URL}/onboarding?shopify=error&reason=conflict`);
     }
     throw err;
   }

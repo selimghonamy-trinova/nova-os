@@ -95,4 +95,11 @@ describe("Meta connect", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ authorizeUrl: "https://www.facebook.com/v21.0/dialog/oauth?x=1" });
   });
+
+  it("callback redirects with reason=invalid on an invalid state", async () => {
+    const app = await makeApp("unused", true);
+    const res = await app.request("/api/integrations/meta/callback?code=c&state=bad");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toContain("/onboarding?meta=error&reason=invalid");
+  });
 });

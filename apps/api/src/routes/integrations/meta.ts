@@ -30,7 +30,7 @@ app.get("/callback", async (c) => {
   try {
     ({ orgId } = verifyState(q.state, await getOAuthStateKey()));
   } catch {
-    return c.json({ error: "invalid_state", correlationId: crypto.randomUUID() }, 401);
+    return c.redirect(`${process.env.APP_BASE_URL}/onboarding?meta=error&reason=invalid`);
   }
   const { appId, appSecret, redirectUrl } = await getMetaAppConfig();
   const short = await exchangeCodeForToken({ appId, appSecret, redirectUri: redirectUrl, code: q.code });

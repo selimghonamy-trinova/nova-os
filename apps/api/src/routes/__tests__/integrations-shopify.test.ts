@@ -93,16 +93,26 @@ describe("GET /api/integrations/shopify/callback", () => {
     expect(org.shopifySecretArn).toContain("nova-os/");
   });
 
-  it("401s on bad Shopify HMAC", async () => {
+  it("redirects with reason=invalid on a bad Shopify HMAC", async () => {
     shopify.verifyOAuthHmac.mockReturnValue(false);
     const orgId = await seedOrg();
     const state = signState(orgId, "state-key");
     const app = await makeApp();
     const res = await app.request(`/api/integrations/shopify/callback?shop=demo.myshopify.com&code=c&state=${encodeURIComponent(state)}&hmac=bad&timestamp=1`);
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toContain("/onboarding?shopify=error&reason=invalid");
   });
 
-  it("409s when the shop is already linked to another org, via the unique index, before any exchange/secret write", async () => {
+  it("redirects with reason=invalid_shop on a bad shop domain", async () => {
+    const orgId = await seedOrg();
+    const state = signState(orgId, "state-key");
+    const app = await makeApp();
+    const res = await app.request(`/api/integrations/shopify/callback?shop=evil.com&code=c&state=${encodeURIComponent(state)}&hmac=h&timestamp=1`);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toContain("/onboarding?shopify=error&reason=invalid_shop");
+  });
+
+  it("redirects with reason=conflict when the shop is already linked to another org, before any exchange/secret write", async () => {
     const otherId = crypto.randomUUID();
     await db.insert(organizations).values({ id: otherId, name: "Other Co", shopifyDomain: "taken.myshopify.com", status: "active" });
     orgIds.push(otherId);
@@ -110,7 +120,8 @@ describe("GET /api/integrations/shopify/callback", () => {
     const state = signState(orgId, "state-key");
     const app = await makeApp();
     const res = await app.request(`/api/integrations/shopify/callback?shop=taken.myshopify.com&code=c&state=${encodeURIComponent(state)}&hmac=h&timestamp=1`);
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toContain("/onboarding?shopify=error&reason=conflict");
     // Reserve-first: the conflict is caught by the organizations_shopify_domain_unique
     // index on the reservation UPDATE, before Shopify's one-time code is exchanged or any
     // secret is written (and before RLS visibility could ever matter, since this fires
