@@ -80,18 +80,15 @@ export function RoleGuard({
 }: RoleGuardProps) {
   const { user } = useAuth();
   const router = useRouter();
-  if (!user) return null;
-  const allowed = hasAccess(user.role, resource, access);
+  const allowed = user ? hasAccess(user.role, resource, access) : false;
 
   useEffect(() => {
-    if (!allowed) {
+    if (user && !allowed) {
       router.replace(defaultPage[user.role]);
     }
-  }, [allowed, user.role, router]);
+  }, [user, allowed, router]);
 
-  if (!allowed) {
-    return null;
-  }
+  if (!user || !allowed) return null;
 
   return <>{children}</>;
 }

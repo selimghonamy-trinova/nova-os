@@ -46,4 +46,13 @@ describe("AuthGuard", () => {
     expect(replace).not.toHaveBeenCalled();
     expect(screen.queryByText("app")).not.toBeInTheDocument();
   });
+
+  it("shows an inactive-account message when authenticated but status is inactive", async () => {
+    auth.isAuthenticated = true; auth.status = "inactive";
+    const { AuthGuard } = await import("./auth-guard");
+    render(<AuthGuard><div>app</div></AuthGuard>);
+    expect(screen.getByText("Your account is inactive")).toBeInTheDocument();
+    expect(screen.queryByText("app")).not.toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
+  });
 });

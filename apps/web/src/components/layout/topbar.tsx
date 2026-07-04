@@ -70,9 +70,10 @@ interface TopbarProps {
 export function Topbar({ title }: TopbarProps) {
   const pathname = usePathname();
   const { user } = useAuth();
-  if (!user) return null;
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [lastSynced] = React.useState(() => new Date());
+
+  if (!user) return null;
 
   const breadcrumbs = getBreadcrumbs(pathname);
   const displayTitle = title || breadcrumbs[breadcrumbs.length - 1].label;

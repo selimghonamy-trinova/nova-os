@@ -51,7 +51,6 @@ const shippingStatusColors: Record<string, string> = {
 
 export default function HomePage() {
   const { user } = useAuth();
-  if (!user) return null;
   const today = new Date();
   const todayStr = format(today, "yyyy-MM-dd");
   const fromStr = "2026-06-01";
@@ -109,6 +108,8 @@ export default function HomePage() {
   const returnRate = dl?.returnRate ?? 0;
   const deliveredOrders = dl?.successfulOrders ?? 0;
   const returnedOrders = dl?.returnedOrders ?? 0;
+
+  if (!user) return null;
 
   return (
     <div className="space-y-6">

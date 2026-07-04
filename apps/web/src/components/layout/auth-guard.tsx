@@ -24,6 +24,17 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (!isAuthenticated || status !== "active") return null;
+  if (!isAuthenticated) return null;
+  if (status === "onboarding") return null;
+  if (status !== "active") {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-4 text-center text-muted-foreground">
+        <div>
+          <p className="text-lg font-medium text-foreground">Your account is inactive</p>
+          <p className="text-sm">Please contact support to reactivate your organization.</p>
+        </div>
+      </div>
+    );
+  }
   return <>{children}</>;
 }
