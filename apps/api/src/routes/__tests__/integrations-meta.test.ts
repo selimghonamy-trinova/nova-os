@@ -87,4 +87,12 @@ describe("Meta connect", () => {
     const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
     expect(org.metaAdAccountId).toBe("111");
   });
+
+  it("connect returns the authorize URL as JSON (not a redirect)", async () => {
+    const orgId = await seedOrg();
+    const app = await makeApp(orgId);
+    const res = await app.request("/api/integrations/meta/connect");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ authorizeUrl: "https://www.facebook.com/v21.0/dialog/oauth?x=1" });
+  });
 });

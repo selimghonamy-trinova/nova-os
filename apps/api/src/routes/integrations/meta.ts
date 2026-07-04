@@ -18,7 +18,8 @@ app.get("/connect", requireRole("settings", "rw"), async (c) => {
   const claims = c.get("claims");
   const { appId, redirectUrl } = await getMetaAppConfig();
   const state = signState(claims.orgId, await getOAuthStateKey());
-  return c.redirect(buildLoginUrl({ appId, scopes: SCOPES, redirectUri: redirectUrl, state }));
+  const authorizeUrl = buildLoginUrl({ appId, scopes: SCOPES, redirectUri: redirectUrl, state });
+  return c.json({ authorizeUrl });
 });
 
 // Public (isPublicPath).
