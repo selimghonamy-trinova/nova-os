@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { confirmSignupSchema } from "@nova-os/shared";
@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 
-export default function VerifyPage() {
+function VerifyForm() {
   const router = useRouter();
   const email = useSearchParams().get("email") ?? "";
   const { resend } = useAuth();
@@ -69,5 +69,13 @@ export default function VerifyPage() {
         <Button variant="ghost" className="w-full" onClick={onResend}>Resend code</Button>
       </Card>
     </div>
+  );
+}
+
+export default function VerifyPage() {
+  return (
+    <Suspense fallback={null}>
+      <VerifyForm />
+    </Suspense>
   );
 }
