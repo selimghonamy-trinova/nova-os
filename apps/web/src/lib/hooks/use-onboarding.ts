@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { apiClient } from "@/lib/api-client";
 
 export interface OnboardingStatus {
@@ -69,6 +70,9 @@ export function useCompleteOnboarding() {
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["me"] });
       router.replace("/home");
+    },
+    onError: () => {
+      toast.error("Couldn't finish setup. Please make sure all three are connected and try again.");
     },
   });
 }
