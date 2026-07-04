@@ -27,7 +27,8 @@ app.get("/install", requireRole("settings", "rw"), async (c) => {
   }
   const { clientId, redirectUrl } = await getShopifyAppConfig();
   const state = signState(claims.orgId, await getOAuthStateKey());
-  return c.redirect(buildInstallUrl({ shop, clientId, scopes: SCOPES, redirectUri: redirectUrl, state }));
+  const authorizeUrl = buildInstallUrl({ shop, clientId, scopes: SCOPES, redirectUri: redirectUrl, state });
+  return c.json({ authorizeUrl });
 });
 
 // Public (isPublicPath): provider callback. Auth is the signed state + Shopify HMAC.

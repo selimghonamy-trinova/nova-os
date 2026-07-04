@@ -34,10 +34,14 @@ async function seedOrg(): Promise<string> {
   return id;
 }
 
-async function makeApp() {
+async function makeApp(claimsOrgId?: string) {
   const { default: routes } = await import("../integrations/shopify.js");
   const app = new Hono<Env>();
-  app.use("/api/*", async (c, next) => { c.set("db", db); await next(); });
+  app.use("/api/*", async (c, next) => {
+    c.set("db", db);
+    if (claimsOrgId) c.set("claims", { sub: "s", orgId: claimsOrgId, role: "owner" as const, email: "o@x.com" });
+    await next();
+  });
   app.route("/api/integrations/shopify", routes);
   return app;
 }
@@ -55,6 +59,23 @@ afterEach(async () => {
   for (const id of orgIds.splice(0)) {
     await db.transaction(async (tx) => { await setOrgContext(tx as any, id); await tx.delete(organizations).where(eq(organizations.id, id)); });
   }
+});
+
+describe("GET /api/integrations/shopify/install", () => {
+  it("returns the authorize URL as JSON (not a redirect)", async () => {
+    const orgId = await seedOrg();
+    const app = await makeApp(orgId);
+    const res = await app.request("/api/integrations/shopify/install?shop=demo.myshopify.com");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ authorizeUrl: "https://demo.myshopify.com/admin/oauth/authorize?x=1" });
+  });
+
+  it("400s on a non-myshopify domain", async () => {
+    const orgId = await seedOrg();
+    const app = await makeApp(orgId);
+    const res = await app.request("/api/integrations/shopify/install?shop=evil.com");
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("GET /api/integrations/shopify/callback", () => {
