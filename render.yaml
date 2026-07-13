@@ -1,0 +1,60 @@
+# Render blueprint for the single-tenant Azalee instance.
+#   - nova-os-api  : the Hono API (long-running web service)
+#   - nova-os-sync : Bosta/Meta polling on a cron
+#
+# Non-secret values are inlined. Every `sync: false` var is a SECRET and must be
+# set in the Render dashboard — never commit it here.
+services:
+  - type: web
+    name: nova-os-api
+    runtime: node
+    region: frankfurt              # closest Render region to Supabase eu-west-1 / Egypt
+    plan: starter
+    rootDir: .
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @nova-os/api build:server
+    startCommand: pnpm --filter @nova-os/api start
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV               # flips the API to prod mode (real Cognito auth + RLS)
+        value: production
+      - key: COGNITO_REGION
+        value: eu-west-1
+      - key: COGNITO_USER_POOL_ID
+        value: eu-west-1_VWpDevrnK
+      - key: COGNITO_CLIENT_ID
+        value: 39isuhsi5mkj981ae8mu7oj26c
+      - key: AWS_REGION
+        value: eu-west-1
+      # --- secrets: set in the Render dashboard ---
+      - key: DATABASE_URL          # Supabase session pooler as the nova_app role, ?sslmode=require
+        sync: false
+      - key: WEB_ORIGIN            # Vercel production URL (set after the web deploy)
+        sync: false
+      - key: AWS_ACCESS_KEY_ID     # IAM identity with secretsmanager:GetSecretValue on nova-os/*
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: META_ACCESS_TOKEN     # used by finance + product-analysis P&L ad-spend
+        sync: false
+      - key: META_AD_ACCOUNT_ID
+        sync: false
+
+  - type: cron
+    name: nova-os-sync
+    runtime: node
+    region: frankfurt
+    schedule: "*/30 * * * *"       # Bosta + Meta poll every 30 minutes
+    rootDir: .
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @nova-os/sync-worker build:cli
+    startCommand: pnpm --filter @nova-os/sync-worker start sync
+    envVars:
+      - key: AWS_REGION
+        value: eu-west-1
+      # --- secrets: set in the Render dashboard ---
+      - key: DATABASE_URL          # Supabase session pooler as the POSTGRES OWNER, not nova_app:
+                                    # the cron loops ALL active orgs and must bypass RLS.
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
