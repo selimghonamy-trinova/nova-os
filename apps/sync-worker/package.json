@@ -7,6 +7,8 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --outfile=dist/index.js --format=esm --external:@aws-sdk/*",
+    "build:cli": "esbuild src/cli.ts --bundle --platform=node --target=node22 --outfile=dist/cli.js --format=esm --external:@aws-sdk/*",
+    "start": "node dist/cli.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests"
   },
