@@ -7,6 +7,8 @@ import type { Database } from "@nova-os/db";
 import { orgContextMiddleware } from "./middleware/org-context.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { isPublicPath } from "./middleware/public-paths.js";
+import { isProd } from "./lib/runtime.js";
+import { corsOrigins } from "./lib/cors-config.js";
 import {
   ordersRoutes,
   inventoryRoutes,
@@ -33,18 +35,17 @@ import {
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
 
-const isDev = !process.env.AWS_LAMBDA_FUNCTION_NAME;
+const isDev = !isProd();
 
 const app = new Hono<Env>();
 
 app.onError(errorHandler);
 
-if (isDev) {
-  app.use(
-    "/api/*",
-    cors({ origin: "http://localhost:3000", credentials: true })
-  );
-}
+// CORS applies in every environment; origins come from env (Vercel domain in prod).
+app.use(
+  "/api/*",
+  cors({ origin: corsOrigins(), credentials: true })
+);
 
 // Both middlewares are typed for the narrower `HonoEnv` (no `db` variable) and
 // only ever read/write auth-related context — they never touch `c.get/set("db")`

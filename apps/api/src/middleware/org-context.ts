@@ -2,6 +2,7 @@ import type { MiddlewareHandler } from "hono";
 import { createDb, setOrgContext, type Database } from "@nova-os/db";
 import type { HonoEnv } from "@nova-os/auth";
 import { isPublicPath } from "./public-paths.js";
+import { isProd } from "../lib/runtime.js";
 
 type DbEnv = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
 
@@ -14,7 +15,7 @@ function getDb(): Database {
   return dbInstance;
 }
 
-const isDev = !process.env.AWS_LAMBDA_FUNCTION_NAME;
+const isDev = !isProd();
 
 export const orgContextMiddleware: MiddlewareHandler<DbEnv> = async (c, next) => {
   const db = getDb();
