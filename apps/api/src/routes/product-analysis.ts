@@ -13,26 +13,9 @@ const REPACKAGING_COST = 5;
 const AVG_DELIVERY_RATE = 64.66;
 const AVG_RTO_RATE = 36.50;
 
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { metaCreds } from "../lib/meta-env.js";
 
-function loadEnv(): Record<string, string> {
-  try {
-    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../");
-    const envFile = fs.readFileSync(path.join(root, ".env.local"), "utf-8");
-    const env: Record<string, string> = {};
-    for (const line of envFile.split("\n")) {
-      const [key, ...rest] = line.split("=");
-      if (key && rest.length) env[key.trim()] = rest.join("=").trim();
-    }
-    return env;
-  } catch { return {}; }
-}
-
-const envVars = loadEnv();
-const META_TOKEN = envVars.META_ACCESS_TOKEN || process.env.META_ACCESS_TOKEN || "";
-const META_ACCOUNT = envVars.META_AD_ACCOUNT_ID || process.env.META_AD_ACCOUNT_ID || "";
+const { token: META_TOKEN, account: META_ACCOUNT } = metaCreds();
 
 async function fetchMetaInsights(from: string, to: string): Promise<Map<string, any>> {
   const map = new Map();

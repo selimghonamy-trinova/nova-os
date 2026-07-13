@@ -13,6 +13,7 @@ import {
 import { requireRole, type HonoEnv } from "@nova-os/auth";
 import { dateRangeParamsSchema } from "@nova-os/shared";
 import type { Database } from "@nova-os/db";
+import { metaCreds } from "../lib/meta-env.js";
 
 type Env = HonoEnv & { Variables: HonoEnv["Variables"] & { db: Database } };
 
@@ -133,15 +134,7 @@ app.get("/pnl", requireRole("finance", "r"), async (c) => {
   let metaAdSpend = 0;
   let metaPurchases = 0;
   try {
-    const { readFileSync } = await import("fs");
-    const { resolve, dirname } = await import("path");
-    const { fileURLToPath } = await import("url");
-    const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../");
-    const envContent = readFileSync(resolve(root, ".env.local"), "utf-8");
-    const envMap: Record<string, string> = {};
-    for (const l of envContent.split("\n")) { const [k, ...r] = l.split("="); if (k && r.length) envMap[k.trim()] = r.join("=").trim(); }
-    const tk = envMap.META_ACCESS_TOKEN || "";
-    const acct = envMap.META_AD_ACCOUNT_ID || "";
+    const { token: tk, account: acct } = metaCreds();
     if (tk && acct) {
       const tr = encodeURIComponent(JSON.stringify({ since: from, until: to }));
       const res = await fetch(`https://graph.facebook.com/v21.0/${acct}/insights?fields=spend,actions&time_range=${tr}&access_token=${tk}`);
